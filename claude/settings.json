@@ -69,7 +69,12 @@
       "mcp__claude_ai_Linear__list_issues",
       "mcp__claude_ai_Notion__notion-fetch",
       "mcp__render__get_metrics",
-      "mcp__sentry__get_sentry_resource"
+      "mcp__sentry__get_sentry_resource",
+      "Bash(gh workflow run deploy-a.yml --ref * -f environment=dev)",
+      "Bash(gh workflow run deploy-web-b.yml --ref * -f environment=dev)",
+      "Bash(gh workflow run deploy-web-c.yml --ref * -f environment=dev)",
+      "Bash(gh workflow run deploy-web-d.yml --ref * -f environment=dev)",
+      "Bash(gh workflow run deploy-e.yml --ref * -f environment=dev)"
     ],
     "deny": [],
     "defaultMode": "auto"
