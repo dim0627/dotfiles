@@ -77,7 +77,7 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
 - `in_reply_to_id` があるコメントはスレッドとしてグループ化
 - スレッド内で作者が返信済み、GitHub 上で resolve 済み、または議論が収束しているものは「対応済み」とする。resolve の状態は REST に無いので GraphQL で取る:
   ```bash
-  gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved path line comments(first:1){nodes{databaseId}}}}}}}' -F o={owner} -F r={repo} -F n={number}
+  gh api graphql --paginate -f query='query($o:String!,$r:String!,$n:Int!,$endCursor:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{isResolved path line comments(first:1){nodes{databaseId}}}}}}}' -F o={owner} -F r={repo} -F n={number} --jq '.data.repository.pullRequest.reviewThreads.nodes[]'
   ```
   `comments` の先頭の `databaseId` が、第1段階の `id` と一致する
 - **bot コメントの扱い**:
