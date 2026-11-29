@@ -30,7 +30,7 @@ PRが見つからない場合はその旨を報告して終了。
 
 #### 2.1 コードレビューコメントを2段階で取得
 
-CodeRabbit などの bot は本文が非常に長いため、全件 `body` を一度に取得すると出力が巨大化して打ち切られ、後半のコメントを見落とす危険がある。**必ず以下の2段階で取得すること**:
+CodeRabbit などの bot は本文が非常に長い。全件の `body` を一度に取ると、出力はファイルに逃がされて一部しか目に入らず、後半のコメントを読み落としやすい。**件数を先に確定させるため、以下の2段階で取得すること**:
 
 **第1段階** — まず ID とメタデータだけ取得して全件把握:
 ```bash
@@ -75,7 +75,11 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
 
 - PR作者自身のコメント（返信・説明）は指摘から除外
 - `in_reply_to_id` があるコメントはスレッドとしてグループ化
-- スレッド内で作者が返信済み、または議論が収束しているものは「対応済み」とする
+- スレッド内で作者が返信済み、GitHub 上で resolve 済み、または議論が収束しているものは「対応済み」とする。resolve の状態は REST に無いので GraphQL で取る:
+  ```bash
+  gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved path line comments(first:1){nodes{databaseId}}}}}}}' -F o={owner} -F r={repo} -F n={number}
+  ```
+  `comments` の先頭の `databaseId` が、第1段階の `id` と一致する
 - **bot コメントの扱い**:
   - **除外対象**: CI/CD通知（github-actions, circleci）、デプロイ通知（vercel, netlify）、依存関係更新通知（dependabot, renovate）など、actionable でない通知系 bot
   - **対象に含める**: コードレビュー bot（coderabbitai, sonarcloud, codacy, sourcegraph, snyk, deepsource など）。これらはインライン `/comments` API 経由で actionable な指摘を投稿するため、人間レビュアーと同等に扱う
