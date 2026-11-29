@@ -2,7 +2,7 @@
 name: investigate-bug
 description: 1件のユーザー報告から不具合を切り分ける。問い合わせ・CSエスカレーション・QA起票・特定ユーザーの不具合報告を受け取ったとき、またはそのスクリーンショットや転記を貼られたときに使う
 user-invocable: true
-allowed-tools: Agent, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, mcp__sentry__*, mcp__redash-ab__*, mcp__linear-server__*, mcp__plugin_slack_slack__*
+allowed-tools: Agent, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, mcp__sentry__*, mcp__redash-ab__*, mcp__linear-server__*, mcp__claude_ai_Linear__*, mcp__plugin_slack_slack__*
 ---
 
 **1件のユーザー報告の切り分け。** 原因クラスの特定と、担当チームに引き渡せる根拠の提示まで。修正は含まない。
@@ -101,7 +101,7 @@ grep -rIl --exclude-dir={node_modules,.git,build,Pods} -E '@sentry/|SENTRY_DSN|C
 
 ### 4. 仮説の反証（並列）
 
-手順3で残した仮説ごとに `Agent` を1つ。**全部1メッセージ内で呼ぶ**（分けると直列になり並列化の意味が消える）。
+手順3で残した仮説ごとに `Agent` を1つ。**全部1メッセージ内で呼ぶ**。
 
 ```text
 あなたのタスクは仮説「<仮説>」を **反証する** ことです。

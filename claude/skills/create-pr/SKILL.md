@@ -35,7 +35,7 @@ allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash
 
 ### 3. 未コミットの変更がある場合
 
-未コミットの変更がある場合は、差分を確認して適切なメッセージでコミットを作成する。コミットメッセージはリポジトリの既存スタイルに合わせ、HEREDOC 形式で `Co-Authored-By` を付与する。
+未コミットの変更がある場合は、差分を確認して適切なメッセージでコミットを作成する。コミットメッセージはリポジトリの既存スタイルに合わせ、HEREDOC 形式で渡す。末尾の帰属表示の行は、ハーネスがその会話で指定した行をそのまま付ける。
 
 ### 4. 変更内容の分析
 
@@ -57,13 +57,13 @@ ls .github/PULL_REQUEST_TEMPLATE.md .github/pull_request_template.md docs/pull_r
 
 テンプレートがあれば、その構造・見出し・チェックリストを完全踏襲してPR本文を作成する。本文の型を定める他のどの指示よりも、リポジトリのテンプレートが優先する。
 
-タイトルは70文字以内で簡潔に。本文は HEREDOC 形式で渡す:
+タイトルは70文字以内で簡潔に。本文は HEREDOC 形式で渡し、末尾にはハーネスがその会話で指定した PR 用の帰属表示をそのまま付ける:
 
 ```bash
 gh pr create --title "タイトル" --body "$(cat <<'EOF'
 <本文>
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+<ハーネスが指定した帰属表示>
 EOF
 )"
 ```

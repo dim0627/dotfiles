@@ -21,7 +21,7 @@ Claude Code の Read ツールは画像（PNG/JPG）・PDF・テキストは読�
 
 - **`ffmpeg` / `ffprobe` が導入済み**（`command -v ffmpeg ffprobe`）。無ければ `brew install ffmpeg`。
 - **`whisper-cli` が導入済み**（`command -v whisper-cli`）。無ければ `brew install whisper-cpp`。
-  - Python の whisper（pip 版 `openai-whisper`）は使わない。torch 依存＋Python 3.8+ 要件で環境を汚すうえ、この環境の system python は 3.7.9 で要件を満たさない。**whisper.cpp は Python 非依存・Metal 高速・無料・ローカル完結**で本命。
+  - Python の whisper（pip 版 `openai-whisper`）は使わない。torch 依存で環境を汚す。**whisper.cpp は Python 非依存・Metal 高速・無料・ローカル完結**で本命。
 - **GGML モデルファイルが存在する**（後述）。whisper.cpp はモデルを同梱しないため初回のみダウンロードが要る。
 
 ### whisper.cpp モデルの導入

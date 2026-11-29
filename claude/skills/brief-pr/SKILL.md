@@ -65,7 +65,7 @@ gh pr checks <PR>
 
 ### 4. ブリーフを Artifact で返す
 
-見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く。
+見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く（Artifact の quickstart は呼ぶ。読まないのは artifact-design だけ）。
 
 1. `brief.css` をスクラッチパッドにコピーする: `cp ~/.claude/skills/brief-pr/brief.css <scratchpad>/brief.css`
 2. 下の骨組みに沿って、スクラッチパッドの `brief-pr-<repo>-<N>.html` を書く。`<style>` は書かない
