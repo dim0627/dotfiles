@@ -119,3 +119,8 @@ gh codespace list
 - `mcr.microsoft.com/devcontainers/base` などのイメージには SSH サーバーが無く、`gh codespace ssh` が `failed to start SSH server` で失敗する。`.devcontainer/` に `ghcr.io/devcontainers/features/sshd` が要る
 - 手元のハーネスが `gh codespace ssh` に渡すコマンド文字列を拒むときは、実行内容をファイルに書き、`gh codespace ssh -c <name> < script.sh` で標準入力から流す。この形でも nvm の Node には PATH が通っていた。git の認証が読み込まれるかは未確認
 - 8コア/32GB でも、大きい monorepo の並列型チェックはメモリのピークが上限近くまで行った。OOM（exit 137）になったら、重いパッケージだけ単一スレッドで回すか、マシンを上げる（上げる前にもう一度確認を取る）
+- Codespace の中で `claude -p --permission-mode bypassPermissions` を流すと、手元の auto mode が止める。`--allowedTools` で読み取りの道具だけを許可する。`~/bin/cs-claude` も読み取りの道具しか許可していないので、実装そのものを Codespace で回すのには使えない（shu や Linear の MCP も向こうには無い）
+
+## ほかの逃がし先
+
+- `claude --cloud` は使わない。個人の `~/.claude/skills`・agents が届かず、`gh` の GraphQL 系（`gh pr list` 等）は 403 になる（REST の `gh api repos/...` は読める）。大きい monorepo の型チェックはメモリが足りず OOM になった
