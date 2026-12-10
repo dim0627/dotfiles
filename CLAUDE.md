@@ -18,3 +18,4 @@ macOS向けのdotfilesリポジトリ。`Makefile` でHomebrewのインストー
 ## Conventions
 
 - シンボリックリンクは `Makefile` で一元管理する
+- このリポジトリの PR は、Claude が作ったものなら Claude がマージしてよい（squash）。force push はしない
