@@ -1,10 +1,10 @@
 ---
-name: write-plan
+name: write-design
 description: plan（技術設計）を Markdown で書く。spec を入力に、外から見える決定を実装者が推測せずに済むまで決めきり、選ばなかった案と未決事項を残す。「plan 書いて」「設計ドキュメント書いて」で起動。
 user-invocable: true
 ---
 
-# write-plan（plan を書く）
+# write-design（設計を書く）
 
 plan は、spec（何を・なぜ作るか）と実装のあいだに置く技術設計の文書。読み手は主に**実装するエージェント**と、plan に書かれた判断を確かめる人間。
 
