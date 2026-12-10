@@ -12,7 +12,7 @@ Open feedback:
   so some findings live only in the summary, and the author has not commented
   after it
 
---wait first waits (up to 10 minutes) for every check whose name contains
+--wait first waits (up to WAIT_LIMIT_SECONDS) for every check whose name contains
 "review" to finish, because the review bot comments a minute or two after the PR
 is created. A repo without such a check is not waited on.
 
@@ -55,8 +55,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
 }
 """
 
-# Bash ツールの timeout の上限（600秒）より短くし、後の gh の呼び出しの分を残す。
-WAIT_LIMIT_SECONDS = 420
+# 待ちの後の sleep と gh の呼び出し3回（各60秒まで）を足しても、Bash ツールの timeout の上限（600秒）に収める。
+WAIT_LIMIT_SECONDS = 360
 POLL_SECONDS = 20
 
 
@@ -186,7 +186,7 @@ def main():
     try:
         if args.wait:
             message, skipped = wait_for_review_checks(view_args, args.since)
-            print(message)
+            print(message, flush=True)
             if skipped:
                 sys.exit(3)
         url, items = open_items(view_args)
