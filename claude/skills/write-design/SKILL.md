@@ -113,4 +113,6 @@ Claude Code の plan mode が出す作業手順のメモとは別物。あちら
 
 plan のパスと、Open questions の一覧をユーザーに返す。Open questions はユーザーが判断する項目なので、plan を開かなくても答えられる形で並べる。
 
+次は `review-design` にこの plan を渡す。`implement-to-pr` は、`review-design` を通った設計だけを受け取る。
+
 plan は出荷まで更新し、出荷後は書き換えない。書いた時点の判断の記録として残す。現行のルールは plan ではなく、コードとプロジェクトの規約ドキュメントに置く。
