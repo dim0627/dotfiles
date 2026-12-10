@@ -55,7 +55,8 @@ query($owner: String!, $repo: String!, $number: Int!) {
 }
 """
 
-WAIT_LIMIT_SECONDS = 600
+# Bash ツールの timeout の上限（600秒）より短くし、後の gh の呼び出しの分を残す。
+WAIT_LIMIT_SECONDS = 420
 POLL_SECONDS = 20
 
 
