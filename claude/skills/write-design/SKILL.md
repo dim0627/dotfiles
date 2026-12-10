@@ -1,10 +1,10 @@
 ---
-name: write-plan
+name: write-design
 description: plan（技術設計）を Markdown で書く。spec を入力に、外から見える決定を実装者が推測せずに済むまで決めきり、選ばなかった案と未決事項を残す。「plan 書いて」「設計ドキュメント書いて」で起動。
 user-invocable: true
 ---
 
-# write-plan（plan を書く）
+# write-design（設計を書く）
 
 plan は、spec（何を・なぜ作るか）と実装のあいだに置く技術設計の文書。読み手は主に**実装するエージェント**と、plan に書かれた判断を確かめる人間。
 
@@ -112,5 +112,7 @@ Claude Code の plan mode が出す作業手順のメモとは別物。あちら
 ## 6. 渡す
 
 plan のパスと、Open questions の一覧をユーザーに返す。Open questions はユーザーが判断する項目なので、plan を開かなくても答えられる形で並べる。
+
+次は `review-design` にこの plan を渡す。`implement-to-pr` は、`review-design` を通った設計だけを受け取る。
 
 plan は出荷まで更新し、出荷後は書き換えない。書いた時点の判断の記録として残す。現行のルールは plan ではなく、コードとプロジェクトの規約ドキュメントに置く。
