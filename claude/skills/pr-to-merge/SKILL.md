@@ -11,6 +11,10 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 - 入力: PR の番号か URL。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
 - 出口: PR がマージされた状態。または、誰かの番で止まって報告した状態
 - 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
+- PR の購読（`subscribe_pr_activity`）の通知で起こされたときは、通知を起きるきっかけとしてだけ使い、手順1から回す。次の2つだけは、手順1に入らずに何もせず終わる
+    - 通知の `head_sha` が今の head と違う（push の前の head の CI が、止められて失敗になったなど）
+    - このセッションで自分が送った返信・コメント・レビューの依頼の通知
+    - 通知の種類で選ばないのは、PR が閉じられた・ほかの人が push した、のような想定していない通知を捨てて止まらないため
 
 ## 1. 状態を読む
 
@@ -57,6 +61,7 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
     - Approve は、判定が `APPROVED` で、`commit_id` が `headRefOid` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
     - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <baseRefName> <Approve の commit_id> <headRefOid>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
+    - `APPROVED` が最後のコミットに届かず数えられないときは、その人にレビューを頼み直すかをユーザーに聞く。頼むと相手に通知が飛ぶため。GO が出たら `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼み、レビュアーの番として止まる
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、5つの結果を並べて見せ、ユーザーの GO を待ってからマージする。マージの方法（squash など）はリポジトリの決まり（AGENTS.md・CLAUDE.md）に従い、決まりが無ければ聞く。`gh pr merge` が失敗したら、出たエラーを添えて報告して止まる。
