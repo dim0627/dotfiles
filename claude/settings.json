@@ -158,10 +158,6 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash $HOME/.claude/stop-sound-hook.sh"
-          },
-          {
-            "type": "command",
             "command": "tmux set-option -w -t \"$TMUX_PANE\" @claude 1 2>/dev/null || true"
           }
         ]
