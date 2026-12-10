@@ -1,10 +1,10 @@
 ---
-name: land-pr
+name: pr-to-merge
 description: Open の自分の PR 1本を、マージまで進める。起動するたびに PR の今の状態を読み、CI・コンフリクト・返信していない指摘を片づけ、条件がそろえばマージする。誰かの番になったら止まって報告する。「この PR 進めて」「マージまで持っていって」で起動。PR を作るところ（`implement-to-pr`）は扱わない。
 user-invocable: true
 ---
 
-# land-pr（PR をマージまで進める）
+# pr-to-merge（PR をマージまで進める）
 
 Open の自分の PR 1本を、マージまで進める。1回の起動で進められるところまで進め、誰かの番（ユーザー・レビュアー・CI）になったら止まって報告する。
 
@@ -37,7 +37,7 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
 4. 返信していない指摘がある → `address-review` の手順1〜7で、指摘を分類して直す
     - 手順7の「対応を実行するか」「コミット・プッシュするか」の確認はしない。このスキルの起動を、直して push することの承認とみなす
     - 直しが設計の変更を含む（外から見える振る舞いが変わる・2通り以上に直せて結果が変わる）ときは、直さずに報告して止まる。設計を決めるのはこのスキルの仕事ではない
-    - 分類し終えたら、直したものは push してから、直さないものはそのまま、`address-review` の手順8で返信する。push したなら、ボットのレビューを `create-pr` の手順8の「頼み直して待つ」で待つ。ここまで済ませてから手順1に戻る
+    - 分類し終えたら、上の設計の変更に当たるものが1件でもあれば、返信せずにここで止まる。無ければ、直したものは push してから、直さないものはそのまま、`address-review` の手順8で返信する。push したなら、ボットのレビューを `create-pr` の手順8の「頼み直して待つ」で待つ。ここまで済ませてから手順1に戻る
     - 1回の起動で直して push するのは2回まで。3回目が要るなら、報告して止まる。ボットが直しのたびに新しい指摘を付けると、止まらずに回り続けるため
     - 手順8で人宛ての返信の下書きが出たら、手順1に戻らずに止まる
 
@@ -55,7 +55,7 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
     - Approve は、判定が `APPROVED` で、`commit_id` が `headRefOid` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
-    - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`diff <(git diff $(git merge-base origin/<base> <Approve の commit_id>) <Approve の commit_id>) <(git diff $(git merge-base origin/<base> HEAD) HEAD)` が空なら、変わっていない
+    - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <baseRefName> <Approve の commit_id> <headRefOid>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
