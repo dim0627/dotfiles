@@ -44,8 +44,9 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 2. CI が赤い → 失敗したジョブのログ（REST の表の「失敗したジョブのログ」）を読み、差分のせいか CI の不調かを切り分ける
     - 差分のせいなら、直して push する
     - CI の不調なら、その run の `run_attempt` を見る。1 なら失敗したジョブを流し直し、2 以上なら流し直さずに報告して止まる。起動をまたいでも、流し直しを1回に抑えるため
-3. コンフリクトがある、または `mergeable_state` が `behind` → base のブランチを取り込み（`git fetch origin <base.ref>` → `git merge FETCH_HEAD`。rebase と force push はしない）、解いて push する。どちらかの側の振る舞いを変えないと解けないなら、解かずに報告して止まる
-    - base が最新であることを必須にしているリポジトリでは、待つ間に base が進むたびに `behind` に戻る。その都度ここで取り込む
+3. コンフリクトがある（`mergeable_state` が `dirty`）→ base のブランチを取り込み（`git fetch origin <base.ref>` → `git merge FETCH_HEAD`。rebase と force push はしない）、解いて push する。どちらかの側の振る舞いを変えないと解けないなら、解かずに報告して止まる
+    - コンフリクトがあると GitHub は PR の CI を走らせず、レビュアーも差分を読みにくいので、すぐ解く
+    - `behind`（base が進んだだけでコンフリクトは無い）は、ここでは取り込まない。取り込むのは手順3でマージの直前に1回だけ。待つ間に取り込むと、push のたびに CI とボットのレビューが走り直し、レビュアーに通知が飛ぶ
 4. 返信していない指摘がある → `address-review` の手順1〜7で、指摘を分類して直す
     - 手順7の「対応を実行するか」「コミット・プッシュするか」の確認はしない。このスキルの起動を、直して push することの承認とみなす
     - 直しが設計の変更を含む（外から見える振る舞いが変わる・2通り以上に直せて結果が変わる）ときは、直さずに報告して止まる。設計を決めるのはこのスキルの仕事ではない
@@ -60,7 +61,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
-2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
+2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`behind` は、ほかの4つがそろっていればここでそろったとみなし、下の「そろったら」の最初で取り込む。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
 3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
     - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
@@ -76,6 +77,8 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 そろったら、マージする。
 
+- `mergeable_state` が `behind` なら、先に base を取り込んで（手順2の3と同じコマンド）push し、手順1から回す。新しい head の CI を待ってから、次の起動でマージする。Approve は、取り込みだけなら条件4の `approval-still-covers.sh` で数えたまま残る
+    - 取り込みは1回の起動で1回まで。CI を待つ間に base がまた進んで `behind` に戻ったら、次の起動でもう1回取り込む
 - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md、または依頼文に貼られたその決まり）が聞かずにマージしてよいとしていれば、決まりに書かれた除外に当たらないのを確かめて、そのままマージする。決まりが無いか、依頼文に「マージしてよい」とだけあって除外の条件が分からなければ、5つの結果を並べて見せ、ユーザーの GO を待つ
 - マージの方法（squash など）は決まりに従い、無ければ聞く
 - マージは REST の表の「マージする」で、`sha` を付けて直接する（自動マージを使わない理由も表にある）
