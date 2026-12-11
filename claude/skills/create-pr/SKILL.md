@@ -57,6 +57,8 @@ ls .github/PULL_REQUEST_TEMPLATE.md .github/pull_request_template.md docs/pull_r
 
 テンプレートがあれば、その構造・見出し・チェックリストを完全踏襲してPR本文を作成する。本文の型を定める他のどの指示よりも、リポジトリのテンプレートが優先する。
 
+クラウドのセッションは `gh pr` を断る。この手順と手順7の `gh pr` は、`~/.claude/skills/create-pr/references/cloud-rest.md` の REST の形で打つ。
+
 タイトルは70文字以内で簡潔に。本文は HEREDOC 形式で渡し、末尾にはハーネスがその会話で指定した PR 用の帰属表示をそのまま付ける:
 
 ```bash
