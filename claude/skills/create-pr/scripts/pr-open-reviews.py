@@ -7,21 +7,26 @@ Open feedback:
 - an unresolved review thread that the PR author has not replied to
 - a comment from a person (not a bot, not the author) on the PR itself with no
   author comment after it
-- a bot's latest summary that reports findings (ask/IMO/nits counts, or
-  "N findings") when that bot has fewer answered inline threads than findings,
-  so some findings live only in the summary, and the author has not commented
-  after it
+- a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
+  or "N findings") with no author comment after it, when the bot's unanswered
+  summaries report more findings than it has answered inline threads, so some
+  findings live only in a summary
 
---wait first waits (up to WAIT_LIMIT_SECONDS) for every check whose name contains
-"review" to finish, because the review bot comments a minute or two after the PR
-is created. A repo without such a check is not waited on.
+--wait first waits (up to WAIT_LIMIT_SECONDS) for every review check to finish (a
+check whose name contains a word in REVIEW_WORDS), because
+the review bot comments a minute or two after the PR is created. A repo without such
+a check is not waited on.
 
 --since makes --wait ignore review checks that started before that time. Pass the
-time just before re-requesting a review (adding a label): `gh pr checks` shows only
-the latest check of each name, and until the new run registers, the latest is the
+time just before re-requesting a review (adding a label): only the latest run of each app
+and check name counts, and until the new run registers, the latest is the
 previous run's, already finished.
 
-A skipped check is not a review. When every review check was skipped, nothing
+Only `gh api` REST calls are used (and GraphQL for review threads where the cloud
+proxy's ccr endpoint is missing), because cloud sessions refuse `gh pr` and GraphQL.
+
+A skipped or neutral check is not a review (CodeRabbit marks a rate-limited run
+neutral). When every review check was skipped, nothing
 reviewed the PR, so the script says so and exits 3 instead of reporting 0 open.
 
 Exit status: 0 = nothing open, 1 = something open (listed on stdout), 2 = lookup failed,
@@ -35,48 +40,82 @@ import sys
 import time
 from datetime import datetime
 
-QUERY = """
+THREADS_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      author { login }
-      comments(first: 100) { nodes { author { login __typename } body createdAt } }
-      reviews(first: 100) { nodes { author { login __typename } body submittedAt state } }
-      reviewThreads(first: 100) {
-        nodes {
-          isResolved
-          path
-          line
-          comments(first: 50) { nodes { author { login } body } }
-        }
-      }
+      reviewThreads(first: 100) { nodes { isResolved path line comments(first: 100) { nodes { databaseId } } } }
     }
   }
 }
 """
 
-# 待ちの後の sleep と gh の呼び出し3回（各60秒まで）を足しても、Bash ツールの timeout の上限（600秒）に収める。
-WAIT_LIMIT_SECONDS = 360
+# The whole run, waiting and every gh call included, stays under the Bash tool's 600-second limit:
+# each gh call is cut at the time left before DEADLINE_SECONDS, and waiting stops at WAIT_LIMIT_SECONDS.
+DEADLINE_SECONDS = 540
+WAIT_LIMIT_SECONDS = 300
 POLL_SECONDS = 20
+# Review bots whose check name does not say "review".
+REVIEW_WORDS = ("review", "coderabbit")
+STARTED = time.time()
+
+
+class GhError(Exception):
+    def __init__(self, message, stderr=""):
+        super().__init__(message)
+        self.stderr = stderr
 
 
 def gh(args):
-    return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60, check=True).stdout
+    left = STARTED + DEADLINE_SECONDS - time.time()
+    if left <= 0:
+        raise GhError("out of time before: gh " + " ".join(args[:2]))
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=min(60, left), check=True).stdout
+    except subprocess.CalledProcessError as e:
+        raise GhError(f"gh {' '.join(args[:2])}: {e.stderr.strip()}", e.stderr) from e
+    except subprocess.TimeoutExpired as e:
+        cause = "out of time" if left < 60 else "timed out"
+        raise GhError(f"gh {' '.join(args[:2])}: {cause}") from e
 
 
-def is_bot(actor):
-    # GraphQL drops the "[bot]" suffix from app logins, so go by the actor type.
-    return not actor or actor.get("__typename") == "Bot"
+def gh_pages(path):
+    """Every item of a REST list, read page by page (gh --paginate can stop after the first page)."""
+    items, page = [], 1
+    while True:
+        sep = "&" if "?" in path else "?"
+        batch = json.loads(gh(["api", f"{path}{sep}per_page=100&page={page}"]))
+        if isinstance(batch, dict):  # check-runs wraps its list
+            batch = batch["check_runs"]
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def is_bot(user):
+    return not user or user.get("type") == "Bot"
+
+
+def login(user):
+    # A deleted account's comment can come back with user: null.
+    return (user or {}).get("login")
+
+
+LABEL_COUNTS = [
+    r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits?:?\s*(\d+)",  # "ask: 1, IMO: 2, nits: 0"
+    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nit",  # "1 `ask:`, 2 `IMO:`, 0 `nits:`", "0 ask, 0 IMO, 1 nit"
+]
 
 
 def finding_count(body):
-    m = re.search(r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits:?\s*(\d+)", body, re.IGNORECASE)
-    if not m:
-        m = re.search(r"\(\s*(\d+)\s*ask,\s*(\d+)\s*IMO,\s*(\d+)\s*nits", body, re.IGNORECASE)
-    if m:
-        return sum(int(g) for g in m.groups())
+    """(kind, count): a bot posts a code review (ask/IMO/nits) and a security review ("N findings") separately."""
+    for pattern in LABEL_COUNTS:
+        m = re.search(pattern, body, re.IGNORECASE)
+        if m:
+            return "labels", sum(int(g) for g in m.groups())
     m = re.search(r"\b(\d+)\s+findings?\b", body, re.IGNORECASE)
-    return int(m.group(1)) if m else None
+    return ("findings", int(m.group(1))) if m else None
 
 
 def short(body):
@@ -87,27 +126,61 @@ def parse_time(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def wait_for_review_checks(view_args, since=None):
+def resolve_pr(pr, repo):
+    """Return (owner/repo, number). Only REST: cloud sessions refuse `gh pr view`."""
+    if pr:
+        m = re.match(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", pr)
+        if m:
+            return m.group(1), int(m.group(2))
+    if not repo:
+        url = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True, check=True).stdout.strip()
+        repo = "/".join(re.sub(r"\.git$", "", url).replace(":", "/").split("/")[-2:])
+    if pr:
+        return repo, int(pr)
+    branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
+    if not branch:
+        # GitHub ignores an empty head filter and returns every PR.
+        raise RuntimeError("not on a branch: pass the PR number")
+    pulls = json.loads(gh(["api", f"repos/{repo}/pulls?head={repo.split('/')[0]}:{branch}&state=all"]))
+    if not pulls:
+        raise RuntimeError(f"no PR for branch {branch}")
+    return repo, pulls[0]["number"]
+
+
+def review_checks(repo, number):
+    """The latest run of each check and commit status on the head, as (name, state, started_at, app)."""
+    head = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))["head"]["sha"]
+    latest = {}
+    for c in gh_pages(f"repos/{repo}/commits/{head}/check-runs"):
+        state = "SKIPPED" if c.get("conclusion") in ("skipped", "neutral") else ("DONE" if c["status"] == "completed" else "PENDING")
+        # Two apps can post checks with the same name; only a rerun by the same app replaces one.
+        key = ((c.get("app") or {}).get("slug"), c["name"])
+        prev = latest.get(key)
+        if not prev or (c.get("started_at") or "") > (prev[2] or ""):
+            latest[key] = (c["name"], state, c.get("started_at"), key[0])
+    # The combined status already holds only the latest status of each context.
+    for s in json.loads(gh(["api", f"repos/{repo}/commits/{head}/status?per_page=100"]))["statuses"]:
+        latest.setdefault(("status", s["context"]), (s["context"], "PENDING" if s["state"] == "pending" else "DONE", s.get("created_at"), None))
+    return list(latest.values())
+
+
+def wait_for_review_checks(repo, number, since=None):
     """Return (message, skipped): skipped is True when every review check was skipped."""
     started = time.time()
     deadline = started + WAIT_LIMIT_SECONDS
     while True:
-        out = subprocess.run(
-            ["gh", "pr", "checks", *view_args, "--json", "name,state,startedAt"], capture_output=True, text=True, timeout=60
-        )
-        checks = json.loads(out.stdout or "[]")
-        review = [c for c in checks if "review" in c["name"].lower()]
+        review = [c for c in review_checks(repo, number) if any(w in c[0].lower() for w in REVIEW_WORDS)]
         if since:
             # A queued check has no start time yet; it counts once it starts.
-            review = [c for c in review if c.get("startedAt") and parse_time(c["startedAt"]) >= since]
-        pending = [c["name"] for c in review if c["state"] in ("PENDING", "QUEUED", "IN_PROGRESS", "EXPECTED")]
+            review = [c for c in review if c[2] and parse_time(c[2]) >= since]
+        pending = [c[0] for c in review if c[1] == "PENDING"]
         # Checks take a moment to register, so "none" is only trusted after a minute.
         # With --since there was a review to wait for, so keep waiting until the deadline.
         if not review and not since and time.time() > started + 60:
             return "no review check on this PR", False
         if review and not pending:
-            names = ", ".join(c["name"] for c in review)
-            if all(c["state"] == "SKIPPED" for c in review):
+            names = ", ".join(c[0] for c in review)
+            if all(c[1] == "SKIPPED" for c in review):
                 return "review checks skipped, so nothing reviewed the PR: " + names, True
             return "review checks finished: " + names, False
         if time.time() > deadline:
@@ -115,60 +188,73 @@ def wait_for_review_checks(view_args, since=None):
         time.sleep(POLL_SECONDS)
 
 
-def open_items(view_args):
-    info = json.loads(gh(["pr", "view", *view_args, "--json", "url"]))
-    m = re.match(r"https://github\.com/([^/]+)/([^/]+)/pull/(\d+)", info["url"])
-    owner, name, number = m.group(1), m.group(2), int(m.group(3))
-    data = json.loads(
-        gh(["api", "graphql", "-f", f"query={QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"])
-    )
-    pull = data["data"]["repository"]["pullRequest"]
-    author = (pull.get("author") or {}).get("login")
+def review_threads(repo, number):
+    """[(resolved, path, line, [comment id, ...])]."""
+    try:
+        return [(t["resolved"], t["path"], t["line"], t["comment_ids"]) for t in json.loads(gh(["api", f"repos/{repo}/pulls/{number}/ccr/review_threads"]))]
+    except GhError as e:
+        # Only the cloud proxy serves ccr/; elsewhere it is a 404 and GraphQL works.
+        if "HTTP 404" not in e.stderr:
+            raise
+        owner, name = repo.split("/")
+        data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"]))
+        nodes = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+        return [(t["isResolved"], t["path"], t["line"], [c["databaseId"] for c in t["comments"]["nodes"]]) for t in nodes]
+
+
+def open_items(repo, number):
+    pull = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))
+    author = login(pull["user"])
+    inline = {c["id"]: c for c in gh_pages(f"repos/{repo}/pulls/{number}/comments")}
     items = []
 
     answered_threads_by = {}
-    for t in pull["reviewThreads"]["nodes"]:
-        comments = t["comments"]["nodes"]
-        logins = [(c.get("author") or {}).get("login") for c in comments]
+    for resolved, path, line, ids in review_threads(repo, number):
+        comments = [inline[i] for i in ids if i in inline]
+        logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
-        answered = t["isResolved"] or author in logins
-        if answered:
+        if resolved or author in logins:
             answered_threads_by[opener] = answered_threads_by.get(opener, 0) + 1
             continue
-        items.append(f"inline {t['path']}:{t['line']} ({opener}) {short(comments[0]['body'] if comments else '')}")
+        items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
     conversation = [
-        {"login": (c.get("author") or {}).get("login"), "bot": is_bot(c.get("author")), "body": c.get("body") or "", "at": c.get("createdAt") or ""}
-        for c in pull["comments"]["nodes"]
+        {"login": login(c["user"]), "bot": is_bot(c["user"]), "body": c.get("body") or "", "at": c.get("created_at") or ""}
+        for c in gh_pages(f"repos/{repo}/issues/{number}/comments")
     ] + [
-        {"login": (r.get("author") or {}).get("login"), "bot": is_bot(r.get("author")), "body": r.get("body") or "", "at": r.get("submittedAt") or ""}
-        for r in pull["reviews"]["nodes"]
+        {"login": login(r["user"]), "bot": is_bot(r["user"]), "body": r.get("body") or "", "at": r.get("submitted_at") or ""}
+        for r in gh_pages(f"repos/{repo}/pulls/{number}/reviews")
         # An approval's body ("LGTM") asks for nothing.
-        if r.get("state") != "APPROVED"
+        if r.get("state") not in ("APPROVED", "PENDING")
     ]
     conversation.sort(key=lambda c: c["at"])
-    author_times = [c["at"] for c in conversation if c["login"] == author]
+    # A reply on a line also leaves an empty COMMENTED review; it answers nothing on the PR itself.
+    author_times = [c["at"] for c in conversation if c["login"] == author and c["body"].strip()]
 
     latest_bot_summary = {}
     for c in conversation:
         if c["login"] == author or not c["body"].strip():
             continue
         if c["bot"]:
-            count = finding_count(c["body"])
-            if count is not None:
-                latest_bot_summary[c["login"]] = (count, c)
+            found = finding_count(c["body"])
+            if found:
+                latest_bot_summary[(c["login"], found[0])] = (found[1], c)
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
 
-    for login, (count, c) in latest_bot_summary.items():
-        replied = any(t > c["at"] for t in author_times)
-        if count > answered_threads_by.get(login, 0) and not replied:
-            items.append(
-                f"bot summary ({login}) reports {count} finding(s), "
-                f"{answered_threads_by.get(login, 0)} answered inline: {short(c['body'])}"
-            )
-    return info["url"], items
+    # Answered threads are counted per bot, not per kind, so compare them with the bot's total.
+    totals = {}
+    for (bot, _), (count, c) in latest_bot_summary.items():
+        if count and not any(t > c["at"] for t in author_times):
+            total, summaries = totals.get(bot, (0, []))
+            totals[bot] = (total + count, summaries + [c])
+    for bot, (total, unreplied) in totals.items():
+        answered = answered_threads_by.get(bot, 0)
+        for c in unreplied:
+            if total > answered:
+                items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
+    return pull["html_url"], items
 
 
 def main():
@@ -182,14 +268,14 @@ def main():
         parser.error("--since needs --wait")
     if args.since and args.since.tzinfo is None:
         parser.error("--since needs a time zone, such as 2026-12-08T11:42:30Z")
-    view_args = [*([args.pr] if args.pr else []), *(["-R", args.repo] if args.repo else [])]
     try:
+        repo, number = resolve_pr(args.pr, args.repo)
         if args.wait:
-            message, skipped = wait_for_review_checks(view_args, args.since)
+            message, skipped = wait_for_review_checks(repo, number, args.since)
             print(message, flush=True)
             if skipped:
                 sys.exit(3)
-        url, items = open_items(view_args)
+        url, items = open_items(repo, number)
     except Exception as e:  # noqa: BLE001 - report any lookup failure as exit 2
         print(f"lookup failed: {e}", file=sys.stderr)
         sys.exit(2)
