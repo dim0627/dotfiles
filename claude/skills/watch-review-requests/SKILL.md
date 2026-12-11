@@ -6,7 +6,14 @@ user-invocable: true
 
 # watch-review-requests（レビュー依頼を見回る）
 
-クラウドのセッションで使う。1回呼ぶと1回だけ見回って、報告して止まる。定期的に回すなら `/loop 15m /watch-review-requests <owner>/<repo>`。
+クラウドのセッションで使う。1回呼ぶと1回だけ見回って、報告して止まる。
+
+- 定期的に回すなら、`mcp__claude-code-remote__create_trigger` でこのセッションに向けた1時間ごとの予定を作る（`cron_expression: "0 * * * *"`、`persistent_session_id` と `create_new_session_on_fire` は渡さない）。prompt は「`watch-review-requests` スキルで1回見回って。リポジトリは `<owner>/<repo>`」（リポジトリを指定されなければ、「。リポジトリは…」を付けない）
+  - 作る前に `mcp__claude-code-remote__list_triggers` を全ページ引き、このセッションの予定があれば作らない。このセッションの予定は、`persistent_session_id` が自分の id（`mcp__claude-code-remote__get_session` を引数なしで引く）で、`enabled` が true、prompt に `watch-review-requests` を含むもの。二重に作ると1時間に2回見回る
+  - 見つかった予定の prompt のリポジトリが今回頼まれたものと違えば、新しく作らず `mcp__claude-code-remote__update_trigger` で prompt のリポジトリを足す
+  - 予定が無い・止まっていると分かったら（「次はいつ？」と聞かれて引いたときも）、聞かずに作り直し、次の時刻（`next_run_at`）と一緒に報告する。予定が無いと、待っている子に誰も気づかない
+  - `/loop` は使わない。前に `/loop` で回していたセッションは、`CronList` に残っている見回りを `CronDelete` で止めてから予定を作る（残すと両方が見回る）。クラウドの親のセッションで、`/loop` の予定が知らないうちに消えていた（コンテナの作り直しで消えると見ている）。`create_trigger` の予定はサーバーにある
+  - 間隔の下限は1時間（それより短い cron は断られる）。もっと短く頼まれても、聞かずに1時間で作り、そう報告する
 
 - 引数: 見るリポジトリ（`<owner>/<repo>`）。複数ならスペースで区切る。無ければ、自分が見られる全部のリポジトリから探す
 - このセッションは子を作って片づけるだけで、PR の中身は読まない。レビューは子が `review-pr` で回し、ユーザーは子と話して送るかを答える
