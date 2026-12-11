@@ -130,7 +130,8 @@
 
 ## 作業後
 
-- スキル（`SKILL.md`・references）や CLAUDE.md / AGENTS.md を作成・編集したら、`writing-for-agents` スキルで自分でレビューパスをかける
+- スキル（`SKILL.md`・references）や CLAUDE.md / AGENTS.md を作成・編集したら、`review-skill` スキルでレビューする
+  - 流すのは変更1つにつき1回。PR を作るなら、下の `/review-code` を流す場面（PR の作成後・指摘の直し）で、これらの文書の差分には代わりにこれを流す。スキルの中のスクリプトの差分は `/review-code`
 - PRを作成したら、確認せずに `/review-code` を流す。`/security-review` は流すかを差分から決めて、流した・流さなかったを理由つきで1行報告する（基準なしだと毎回流す側に倒れる）
   - `/security-review`: 認証・認可、外部入力、外部I/O、secrets、依存追加に触れていれば流す。docs・設定だけなら流さない
   - `/review-code` には、PR 本文にデプロイ・移行の手順があれば、それも入力に渡す（古い版と新しい版が混ざる間の食い違いは、差分だけでは出ない）
