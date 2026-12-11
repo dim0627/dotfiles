@@ -20,12 +20,15 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 ## 1. 状態を読む
 
 ```bash
-gh pr view <番号> --json number,url,state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,body
+gh pr view <番号> --json number,url,state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,title,body
 gh pr checks <番号>
 python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
 ```
 
 - `state` が MERGED か CLOSED なら、そう報告して終わる
+- クラウドのセッションで動いているなら、セッションのタイトルを `PR #<番号> <日本語の一言>` に付け直す（例 `PR #123 招待の期限切れ`）。一言は PR のタイトルから作る。セッションの一覧で、何の作業か思い出せるようにするため
+    - `mcp__claude-code-remote__get_session` を引数なしで呼んで自分の session id とタイトルを取り、`mcp__claude-code-remote__set_session_title` で付ける
+    - タイトルがもうこの形なら付け直さない。ツールが無い環境（手元の CLI）と、1つのセッションでほかの作業も回しているとき（複数の PR を順に回す親など）は飛ばす
 - 直すことになったら、その前に PR のブランチを手元で最新にする（`gh pr checkout <番号>` → `git pull`）
 
 **完了条件**: CI・コンフリクト（`mergeable`・`mergeStateStatus`）・返信していない指摘・Approve・順番の縛り（手順3の条件5）の5つそれぞれについて、今の値が分かっている。
