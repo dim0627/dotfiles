@@ -55,6 +55,15 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 ## 3. マージの判定
 
+判定の前に、下の条件3がそろっていれば、レビューを頼み直す。条件2の `blocked` で止まる前に打つのは、必須のレビューが足りない `blocked` は頼み直さないと解けないため。
+
+- 頼む相手は、この PR にレビューを送った人（ボットと PR の作者を除く。`COMMENTED` だけの人も含む）のうち、最後のレビューの `commit_id` が `head.sha` でない人。もうこの PR をレビューした人なので、頼み直しの通知で驚かない。聞かずに頼む
+    - 最後の判定が `APPROVED` で、下の条件4の `approval-still-covers.sh` が 0 の人には頼まない。その Approve はまだ数えられる
+    - `mergeable_state` が `clean` か `has_hooks` なら、最後の判定が `APPROVED` の人には頼まない。足りない Approve は無い
+- PR が draft の間は頼まない
+- 相手ごとに、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にもういれば頼まない。いなければ `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼む。断られたら（422 など）、報告に書いて先に進む
+- 頼む相手が0人で `requested_reviewers` も空なのに条件4が欠けるなら、レビュアーの番ではなくユーザーの番（レビュアーを付けてほしい）として報告する
+
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
@@ -67,10 +76,6 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
     - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
-    - そろっていないときは、次の人に聞かずにレビューを頼み直し、レビュアーの番として止まる。どちらももうこの PR をレビューした人なので、頼み直しの通知で驚かない
-        - 判定が `CHANGES_REQUESTED` の人
-        - 判定が `APPROVED` だが最後のコミットに届かない人。ただし、最後のコミットに届く Approve がほかの人にあれば頼まない（条件4はその人の Approve が無くても満たせる）
-    - 頼み直しは、PR が draft の間はしない。相手ごとに、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にもういれば頼まない。いなければ `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼む。断られたら（422 など）、頼まずに報告に書く
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、マージする。
