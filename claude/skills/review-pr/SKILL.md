@@ -89,21 +89,21 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 `review-code`・`security-review` を流す前に、本体が PR の head を別の worktree に出す。作業ディレクトリの clone は PR の head を指していないので、そのまま読むと base 側のファイルをレビューしてしまう。
 
 ```bash
-R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" && cd "$R" && W="$R/.claude/worktrees/review-<番号>"
+C="$(git rev-parse --path-format=absolute --git-common-dir)" && R="$(dirname "$C")" && cd "$R" && W="$R/.claude/worktrees/review-<番号>"
 git worktree remove --force "$W" 2>/dev/null; git worktree prune
 git fetch --no-prune origin +pull/<番号>/head:refs/remotes/pr/<番号> <base>
-git worktree add --detach "$W" pr/<番号> && git -C "$W" rev-parse HEAD
+git worktree add --detach "$W" pr/<番号> && echo "R=$R W=$W" && git -C "$W" rev-parse HEAD
 ```
 
 - `+` は、作者が force push した後でも `pr/<番号>` を今の head に合わせるため。最後に出た SHA が手順1の head と違えば、止めて報告する
 - 最初に clone の根（R）へ `cd` する。前の回が W の中で止まっていると、W の中に W を作るか、W を消した直後に今いるディレクトリが無くなって残りのコマンドが落ちる
-- 呼ぶ前に `cd "$W"` で worktree に入る。`security-review` は今いるディレクトリの差分を見る
+- 呼ぶ前に `cd <W の絶対パス>` で worktree に入る。シェルの変数は次の Bash の呼び出しに残らないので、R と W は上のブロックの出力から絶対パスで書き写す。`security-review` は今いるディレクトリの差分を見る
 - `review-code` の args に渡すのは、対象の欄だけ。中身は、差分の取り方（`git diff origin/<base>...pr/<番号>`）と次の3行。`review-code` の中でレンズと採点者への依頼文を書くときも、3行を逐語で写す
     - 「コードは `<W の絶対パス>` の下を読み、Grep する」。`review-code` の入力に作業ディレクトリの欄が無い。追加観点に書くとレンズには届くが採点者には届かず、採点者が base 側のファイルを読んで指摘を落とす
     - 「指摘の場所は `<W の絶対パス>` からの相対パスで `file:line` と書く（例 `src/x.ts:42`）」。W の絶対パスで返ると、下書きを置くときに PR の差分のファイルと照らせない
     - 「PR #<番号> 自身の本文とコメントは読まない」。履歴のレンズが過去の PR を引くときに、この PR の作者の説明を読んでしまう
 - PR のタイトル・本文・作者の説明・リポジトリの決まりは、args のどの欄にも入れない。盲検は、`review-code` が立てるレンズと採点のサブエージェントのところで効く
-- 指摘が戻ったら、clone に `cd` で戻り、`git worktree remove --force "$W"` で消す
+- 指摘が戻ったら、`cd <R の絶対パス>` で clone の根に戻り、`git worktree remove --force <W の絶対パス>` で消す
 
 **完了条件**: 選んだ1つをやり終えたか、止まる理由を報告に書ける。
 
