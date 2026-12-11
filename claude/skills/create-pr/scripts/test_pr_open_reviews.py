@@ -40,6 +40,7 @@ class FindingCount(unittest.TestCase):
 
     def test_singular_nit(self):
         self.assertEqual(por.finding_count("Findings: 0 ask, 0 IMO, 1 nit."), ("labels", 1))
+        self.assertEqual(por.finding_count("ask: 0, IMO: 0, nit: 1"), ("labels", 1))
 
     def test_findings(self):
         self.assertEqual(por.finding_count("Security review: 4 findings"), ("findings", 4))
@@ -74,6 +75,7 @@ class ReviewChecks(unittest.TestCase):
                 {"name": "review", "status": "in_progress", "conclusion": None, "started_at": "2026-01-01T00:05:00Z"},
                 {"name": "lint", "status": "completed", "conclusion": "skipped", "started_at": "2026-01-01T00:01:00Z"},
                 {"name": "lint", "app": {"slug": "other"}, "status": "completed", "conclusion": "failure", "started_at": "2026-01-01T00:00:30Z"},
+                {"name": "CodeRabbit", "app": {"slug": "coderabbitai"}, "status": "completed", "conclusion": "neutral", "started_at": "2026-01-01T00:04:00Z"},
             ]},
             "api repos/o/r/commits/s/status": {"statuses": [
                 {"context": "coderabbit", "state": "pending", "created_at": "2026-01-01T00:02:00Z"},
@@ -83,6 +85,7 @@ class ReviewChecks(unittest.TestCase):
         with mock.patch.object(por, "gh", side_effect=run):
             got = sorted(por.review_checks("o/r", 1))
         self.assertEqual(got, [
+            ("CodeRabbit", "SKIPPED", "2026-01-01T00:04:00Z", "coderabbitai"),
             ("ci", "DONE", "2026-01-01T00:03:00Z", None),
             ("coderabbit", "PENDING", "2026-01-01T00:02:00Z", None),
             ("lint", "DONE", "2026-01-01T00:00:30Z", "other"),
@@ -169,9 +172,9 @@ class OpenItems(unittest.TestCase):
             {"user": bot, "body": "1 `ask:`, 0 `IMO:`, 1 `nits:`", "created_at": "2026-01-01T00:00:01Z"},
             {"user": bot, "body": "Security review: 0 findings", "created_at": "2026-01-01T00:00:02Z"},
         ]
-        got = self.items(issue_comments=comments)
-        self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].startswith("bot summary (github-actions[bot]) reports 2 finding(s) in all, 0 answered inline: 1 `ask:`"))
+        self.assertEqual(self.items(issue_comments=comments), [
+            "bot summary (github-actions[bot]) reports 2 finding(s) in all, 0 answered inline: 1 `ask:`, 0 `IMO:`, 1 `nits:`",
+        ])
 
     def test_threads_answered_for_one_kind_do_not_hide_the_other(self):
         bot = user("github-actions[bot]", bot=True)
@@ -181,8 +184,21 @@ class OpenItems(unittest.TestCase):
             {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
             {"user": bot, "body": "2 `ask:`, 0 `IMO:`, 0 `nits:`", "created_at": "2026-01-01T00:00:02Z"},
         ]
-        got = self.items(threads=threads, inline=inline, issue_comments=comments)
-        self.assertEqual(len(got), 2)
+        self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=comments), [
+            "bot summary (github-actions[bot]) reports 4 finding(s) in all, 2 answered inline: Security review: 2 findings",
+            "bot summary (github-actions[bot]) reports 4 finding(s) in all, 2 answered inline: 2 `ask:`, 0 `IMO:`, 0 `nits:`",
+        ])
+
+    def test_a_summary_answered_on_the_pr_leaves_the_total(self):
+        bot = user("github-actions[bot]", bot=True)
+        inline = [{"id": 1, "user": bot, "body": "a"}]
+        threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}]
+        comments = [
+            {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
+            {"user": user("me"), "body": "both are false positives", "created_at": "2026-01-01T00:00:02Z"},
+            {"user": bot, "body": "1 `ask:`, 0 `IMO:`, 0 `nits:`", "created_at": "2026-01-01T00:00:03Z"},
+        ]
+        self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=comments), [])
 
     def test_newer_zero_summary_replaces_the_older_one(self):
         bot = user("rabbit[bot]", bot=True)
@@ -231,8 +247,8 @@ class ResolvePr(unittest.TestCase):
 
 
 class WaitForReviewChecks(unittest.TestCase):
-    def test_a_review_app_counts_even_without_review_in_the_name(self):
-        checks = [("CodeRabbit", "PENDING", "2026-01-01T00:00:00Z", "coderabbitai")]
+    def test_coderabbit_counts_even_without_review_in_the_name(self):
+        checks = [("CodeRabbit", "PENDING", "2026-01-01T00:00:00Z", None)]
         with mock.patch.object(por, "review_checks", return_value=checks), mock.patch.object(por, "WAIT_LIMIT_SECONDS", -1), \
                 mock.patch.object(por.time, "sleep"):
             message, skipped = por.wait_for_review_checks("o/r", 1)
@@ -250,6 +266,7 @@ class Gh(unittest.TestCase):
         with mock.patch.object(por.subprocess, "run", side_effect=err), self.assertRaises(por.GhError) as e:
             por.gh(["api", "repos/o/r"])
         self.assertIn("HTTP 404: Not Found", str(e.exception))
+        self.assertEqual(e.exception.stderr, "HTTP 404: Not Found\n")
 
     def test_timeout_is_cut_to_the_time_left(self):
         with mock.patch.object(por, "STARTED", por.time.time() - por.DEADLINE_SECONDS + 10), \
@@ -263,6 +280,13 @@ class Gh(unittest.TestCase):
                 self.assertRaises(por.GhError) as e:
             por.gh(["api", "repos/o/r"])
         self.assertIn("timed out", str(e.exception))
+
+    def test_a_timeout_cut_by_the_deadline_is_out_of_time(self):
+        with mock.patch.object(por, "STARTED", por.time.time() - por.DEADLINE_SECONDS + 10), \
+                mock.patch.object(por.subprocess, "run", side_effect=por.subprocess.TimeoutExpired(["gh"], 1)), \
+                self.assertRaises(por.GhError) as e:
+            por.gh(["api", "repos/o/r"])
+        self.assertIn("out of time", str(e.exception))
 
     def test_refuses_after_the_deadline(self):
         with mock.patch.object(por, "STARTED", 0), mock.patch.object(por.subprocess, "run") as r, self.assertRaises(por.GhError):

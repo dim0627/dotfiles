@@ -16,7 +16,7 @@ PRのレビューコメントを精査し、対応計画を立てる。
 引数の有無に応じてPR情報を取得する:
 
 - owner/repo は、引数が URL ならそこから、無ければ `git remote get-url origin` から取る
-- 番号は、引数にあればそれ、無ければ REST の表の「今のブランチの PR を引く」で引く。ブランチに乗っていないか、結果が `null` なら、PR が見つからない
+- 番号は、引数にあればそれ、無ければ REST の表の「今のブランチの PR を引く」で引く。ブランチに乗っていないか、何も出なければ、PR が見つからない
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number} --jq '{number, title, url: .html_url, state, merged, author: .user.login, base: .base.ref, head: .head.ref, head_sha: .head.sha}'

@@ -7,13 +7,13 @@ Open feedback:
 - an unresolved review thread that the PR author has not replied to
 - a comment from a person (not a bot, not the author) on the PR itself with no
   author comment after it
-- a bot's latest summary that reports findings (ask/IMO/nits counts, or
-  "N findings") when that bot has fewer answered inline threads than findings,
-  so some findings live only in the summary, and the author has not commented
-  after it
+- a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
+  or "N findings") with no author comment after it, when the bot's unanswered
+  summaries report more findings than it has answered inline threads, so some
+  findings live only in a summary
 
 --wait first waits (up to WAIT_LIMIT_SECONDS) for every review check to finish (a
-check whose name contains "review", or one posted by an app in REVIEW_APPS), because
+check whose name contains a word in REVIEW_WORDS), because
 the review bot comments a minute or two after the PR is created. A repo without such
 a check is not waited on.
 
@@ -25,7 +25,8 @@ previous run's, already finished.
 Only `gh api` REST calls are used (and GraphQL for review threads where the cloud
 proxy's ccr endpoint is missing), because cloud sessions refuse `gh pr` and GraphQL.
 
-A skipped check is not a review. When every review check was skipped, nothing
+A skipped or neutral check is not a review (CodeRabbit marks a rate-limited run
+neutral). When every review check was skipped, nothing
 reviewed the PR, so the script says so and exits 3 instead of reporting 0 open.
 
 Exit status: 0 = nothing open, 1 = something open (listed on stdout), 2 = lookup failed,
@@ -55,7 +56,7 @@ DEADLINE_SECONDS = 540
 WAIT_LIMIT_SECONDS = 300
 POLL_SECONDS = 20
 # Review bots whose check name does not say "review".
-REVIEW_APPS = {"coderabbitai"}
+REVIEW_WORDS = ("review", "coderabbit")
 STARTED = time.time()
 
 
@@ -74,7 +75,8 @@ def gh(args):
     except subprocess.CalledProcessError as e:
         raise GhError(f"gh {' '.join(args[:2])}: {e.stderr.strip()}", e.stderr) from e
     except subprocess.TimeoutExpired as e:
-        raise GhError(f"gh {' '.join(args[:2])}: timed out") from e
+        cause = "out of time" if left < 60 else "timed out"
+        raise GhError(f"gh {' '.join(args[:2])}: {cause}") from e
 
 
 def gh_pages(path):
@@ -101,8 +103,8 @@ def login(user):
 
 
 LABEL_COUNTS = [
-    r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits:?\s*(\d+)",  # "ask: 1, IMO: 2, nits: 0"
-    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nit",  # also "0 ask, 0 IMO, 1 nit."  # "1 `ask:`, 2 `IMO:`, 0 `nits:`" / "(1 ask, 2 IMO, 0 nits"
+    r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits?:?\s*(\d+)",  # "ask: 1, IMO: 2, nits: 0"
+    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nit",  # "1 `ask:`, 2 `IMO:`, 0 `nits:`", "0 ask, 0 IMO, 1 nit"
 ]
 
 
@@ -150,7 +152,7 @@ def review_checks(repo, number):
     head = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))["head"]["sha"]
     latest = {}
     for c in gh_pages(f"repos/{repo}/commits/{head}/check-runs"):
-        state = "SKIPPED" if c.get("conclusion") == "skipped" else ("DONE" if c["status"] == "completed" else "PENDING")
+        state = "SKIPPED" if c.get("conclusion") in ("skipped", "neutral") else ("DONE" if c["status"] == "completed" else "PENDING")
         # Two apps can post checks with the same name; only a rerun by the same app replaces one.
         key = ((c.get("app") or {}).get("slug"), c["name"])
         prev = latest.get(key)
@@ -167,7 +169,7 @@ def wait_for_review_checks(repo, number, since=None):
     started = time.time()
     deadline = started + WAIT_LIMIT_SECONDS
     while True:
-        review = [c for c in review_checks(repo, number) if "review" in c[0].lower() or c[3] in REVIEW_APPS]
+        review = [c for c in review_checks(repo, number) if any(w in c[0].lower() for w in REVIEW_WORDS)]
         if since:
             # A queued check has no start time yet; it counts once it starts.
             review = [c for c in review if c[2] and parse_time(c[2]) >= since]
@@ -244,9 +246,9 @@ def open_items(repo, number):
     # Answered threads are counted per bot, not per kind, so compare them with the bot's total.
     totals = {}
     for (bot, _), (count, c) in latest_bot_summary.items():
-        replied = any(t > c["at"] for t in author_times)
-        total, summaries = totals.get(bot, (0, []))
-        totals[bot] = (total + count, summaries if replied or not count else summaries + [c])
+        if count and not any(t > c["at"] for t in author_times):
+            total, summaries = totals.get(bot, (0, []))
+            totals[bot] = (total + count, summaries + [c])
     for bot, (total, unreplied) in totals.items():
         answered = answered_threads_by.get(bot, 0)
         for c in unreplied:

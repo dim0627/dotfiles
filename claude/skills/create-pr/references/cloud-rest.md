@@ -32,7 +32,9 @@
 - CI を読む（`gh pr checks`）: check-run の `gh api "repos/O/R/commits/<head_sha>/check-runs?per_page=100" --jq '.check_runs[] | {app: .app.slug, name, status, conclusion, started_at, details_url}'` と、commit status の `gh api repos/O/R/commits/<head_sha>/status --jq '.statuses[] | {context, state}'`
   - check-run は App と名前の組ごとに、`started_at` が最後のものを今の結果にする。名前だけでまとめると、別の App の失敗が隠れる
   - commit status は、この道が文脈ごとの最新だけを返す
-  - 両方とも0件なら、CI がまだ登録されていないかもしれない。`send_later` で10分後に自分を起こしてターンを終え、起きてもまだ0件なら、この PR に CI は無いとして先に進む
+  - 両方とも0件なら、`gh api repos/O/R/actions/workflows --jq .total_count` を見る
+    - 0 なら、この PR に CI は無い。先に進む
+    - 1 以上なら、CI がまだ登録されていないかもしれない。`send_later` で10分後に自分を起こしてターンを終え、起きてもまだ0件なら、CI が走らない理由（paths の絞り込み・Actions の遅れ）を確かめられないので、報告して止まる
 - CI を待つ（`gh pr checks --watch`）: 待つコマンドは無い。PR を購読（`subscribe_pr_activity`）してから、CI をもう一度だけ読む。まだ走っていればターンを終え、CI の通知で起こされたら読み直す
   - 購読の前に CI が終わっていると、通知は来ない。読み直すのはそのため
   - 走っているのが commit status だけなら、通知が来るかは確かめていない。`send_later` で10分後に自分を起こしてからターンを終える

@@ -37,8 +37,8 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 上から順に、当てはまるものを1つ片づけてから手順1に戻る。push で CI とボットのレビューが走り直し、状態が変わるため。
 
 1. CI が走っている → REST の表の「CI を待つ」で待ち、起こされたら手順1から回す
+    - 購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
     - check-run も commit status も0件のときの扱いは、REST の表の「CI を読む」に従う
-   購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
 2. CI が赤い → 失敗したジョブのログ（REST の表の「失敗したジョブのログ」）を読み、差分のせいか CI の不調かを切り分ける
     - 差分のせいなら、直して push する
     - CI の不調なら、その run の `run_attempt` を見る。1 なら失敗したジョブを流し直し、2 以上なら流し直さずに報告して止まる。起動をまたいでも、流し直しを1回に抑えるため
@@ -57,7 +57,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
-1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
+1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
 2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
 3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
