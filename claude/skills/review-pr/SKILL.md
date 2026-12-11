@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: 人から頼まれた PR 1本のレビューを、マージか Close まで持つ。起動するたびに PR の今の状態を読み、初回のレビュー・再レビュー・ユーザーの答えを受けて送る、のどれか1つをやって止まる。レビューは送信前の下書きとして置き、送るのはユーザーの GO の後。「この PR レビューして」「レビュー依頼きてる」で起動。自分の PR（`pr-to-merge`）は扱わない。
+description: 人から頼まれた他人の PR 1本のレビューを、マージか Close まで持つ。起動するたびに PR の今の状態を読み、初回のレビュー・再レビュー・ユーザーの答えを受けて送る、のどれか1つをやって止まる。レビューは送信前の下書きとして置き、送るのはユーザーの GO の後。PR の番号か URL を付けた「この PR レビューして」「レビュー依頼きてる」で起動。自分の PR（`pr-to-merge`）と作業ツリーの差分（`review-code`）は扱わない。
 user-invocable: true
 ---
 
@@ -21,47 +21,56 @@ PR の repo を作業ディレクトリに置いて起動する（サブエー�
 
 ```bash
 ME=$(gh api user --jq .login)
-gh api repos/{owner}/{repo}/pulls/<番号> --jq '{state, merged, draft, head: .head.sha, base: .base.ref, author: .user.login}'
+gh api repos/{owner}/{repo}/pulls/<番号> --jq '{state, merged, head: .head.sha, base: .base.ref}'
 gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '[.users[].login]'
-gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\") | {id, state, commit_id, submitted_at}]"
+gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\") | {id, state, body, commit_id, submitted_at}]"
 ```
 
-`reviews` は100件を超えたら `&page=2` 以降も読む。
+`reviews` は100件を超えたら `&page=2` 以降も読む。自分のレビューを2つに分ける。
 
-**完了条件**: PR が開いているか、自分の下書き（`state` が `PENDING`）があるか、自分が送った最後のレビュー（`PENDING` 以外で最後のもの）とその `commit_id`、自分が今 `requested_reviewers` にいるか、の4つが分かっている。
+- 下書き: `state` が `PENDING` のもの
+- 送ったレビュー: `state` が `APPROVED`・`CHANGES_REQUESTED` のものと、`COMMENTED` で `body` が空でないもの
+    - 他人のスレッドへの返信も、`body` が空の `COMMENTED` として一覧に出る。それはレビューに数えない
+
+**完了条件**: PR が開いているか、自分の下書きとその `commit_id`、自分の送った最後のレビューとその `commit_id`、自分が今 `requested_reviewers` にいるか、の4つが分かっている。
 
 ## 2. 今やることを1つ選ぶ
 
 上から順に、最初に当てはまる1つをやって止まる。
 
 1. PR がマージか Close された → そう報告して終わる（出口）
-2. 自分の下書きがある → ユーザーの番
-    - 入力にユーザーの答えがあれば、手順4で答えどおりに動く
-    - 無ければ、下書きがあることと送るのを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す
-3. 自分がまだ1度もレビューを送っていない → 初回のレビュー
+2. 入力にユーザーの答えがある → 手順4で答えどおりに動く。下書きが無くても（指摘0件で置かなかったときも）ここに入る
+3. 自分の下書きがある → ユーザーの番。下書きがあることと、送るかの答えを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す
+4. 自分の送ったレビューがまだ無い → 初回のレビュー
     - ブリーフのサブエージェントと盲検レビューのサブエージェントを、1メッセージで並列に立てる（立て方は下の「サブエージェントの立て方」）
         - ブリーフ: Skill ツールで `brief-pr` を呼ぶ
         - 盲検レビュー: `references/blind-review.md` の手順で、`review-code`（触れていれば `security-review` も）を呼ぶ
     - 両方が戻ったら、判定のサブエージェントを立てる。`references/judge.md` の手順で、2つの結果から判定と置く指摘を決める
     - 手順3で下書きを置き、手順5で報告して止まる
-4. 送った後に、自分が `requested_reviewers` に戻っている → 再レビュー
+5. 送った後に、自分が `requested_reviewers` に戻っている → 再レビュー
     - GitHub は、レビューを送った人を `requested_reviewers` から外す。そこに戻っているのは、作者がもう一度頼んだということ
     - 再レビューのサブエージェントを1つ立てる。`references/re-review.md` の手順で、前回の指摘ごとの結果と新しい指摘を出す
-    - 戻ったら、判定のサブエージェントを `references/judge.md` の手順で立てる。ブリーフは作り直さない
+    - 戻ったら、判定のサブエージェントを `references/judge.md` の手順で立てる。ブリーフは作らない
     - 手順3で下書きを置き、手順5で報告して止まる
-5. どれでもない → 作者の番。そう報告して止まる
+6. どれでもない → 作者の番。そう報告して止まる
+
+指摘が0件で下書きを置かなかった PR や、ユーザーが見送った PR は、答え無しで起動し直すと4か5にもう一度入る。見送った PR は起動しないでおく。
 
 ### サブエージェントの立て方
 
 - どれも `general-purpose` で、PR のコードを読むもの（ブリーフ・盲検レビュー・再レビュー）は `isolation: "worktree"` を付ける
 - 依頼文に入れるもの: PR の URL、base と head の SHA、読む references のパス（`~/.claude/skills/review-pr/references/<ファイル>`）、「GitHub には書かない。結果は返すだけ」
-- PR のコードを読むものには、最初に次を打たせる。`--no-prune` が無いと、並んで動くほかのサブエージェントの `refs/remotes/pr/*` が消える
+- PR のコードを読むものには、最初に次を打たせる。`--no-prune` を付けて、並んで動くほかのサブエージェントの ref に触らないようにする
 
     ```bash
     git fetch --no-prune origin pull/<番号>/head:refs/remotes/pr/<番号> <base>
     git checkout --detach pr/<番号>
     ```
 
+- ブリーフの依頼文には、次を足す
+    - `brief-pr` の `gh pr view`・`gh pr checks` は、`gh api` の REST で読み替える
+    - clone は worktree にあるので、ユーザーに聞く手順は飛ばす
+    - 結果は Artifact の URL だけでなく、要旨・コードを読む前提・読んだ設計の文書とチケットの要点をテキストで全部返す。判定のサブエージェントが、作者の意図と指摘を照らすのに使うため
 - 盲検レビューの依頼文には、PR のタイトル・本文・作者の説明・ブリーフを入れない
 - 判定のサブエージェントには、戻ってきた結果を全文で渡す
 
@@ -71,30 +80,33 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 
 判定が「置く」とした指摘を、送信前の下書きレビュー（`PENDING`）として PR に置く。下書きは自分にしか見えないので、置くのに確認は要らない。
 
-- 置く直前に手順1の `reviews` を読み直す。自分の `PENDING` がもうあれば置かずに報告する（1人1件しか持てない）
-- `event` を付けずに作る。付けた瞬間にユーザーの名前で送られる
+- 置く直前に手順1の `reviews` を読み直す。自分の下書きがもうあれば置かずに報告する（1人1件しか持てない）
+- 置く前に、指摘ごとの `path` と `line` が PR の差分に入っているかを `gh api 'repos/{owner}/{repo}/pulls/<番号>/files?per_page=100'` の `patch` で確かめる。入っていない指摘は外し、報告に書く
+- `event` を付けずに作る。付けた瞬間にユーザーの名前で送られる。`commit_id` は判定に使った head
 
     ```bash
     gh api -X POST repos/{owner}/{repo}/pulls/<番号>/reviews --input <json>
     # json: {"commit_id": "<head>", "comments": [{"path": "...", "line": 42, "side": "RIGHT", "body": "..."}]}
     ```
 
-- 差分に無い行で 422 が返ったら、その指摘を外して置き直し、外した指摘は報告に書く
+- 422 が返ったら、どの指摘が原因か推して外さない。置かずに、返ったメッセージを添えて報告して止まる
 - 置く指摘が0件なら、下書きは置かない
 
 **完了条件**: 置いた下書きの id と件数、または置かなかった理由が分かっている。
 
 ## 4. ユーザーの答えを受けたとき
 
-- 「送って」: 自分の下書きを送る。`event` はユーザーの答えで決め、言っていなければ聞く（`APPROVE`・`COMMENT`・`REQUEST_CHANGES`）。本文はユーザーの決まり（CLAUDE.md など）に合わせる
+- 「送って」
+    - 下書きがあるなら、送る前に下書きの `commit_id` と今の head を比べる。違えば、送らずに、間に入ったコミットがあることを報告して聞く。誰も読んでいないコミットにユーザーの名前で Approve を付けないため
+    - `event` はユーザーの答えで決め、言っていなければ聞く（`APPROVE`・`COMMENT`・`REQUEST_CHANGES`）。本文はユーザーの決まり（CLAUDE.md など）に合わせる
 
-    ```bash
-    gh api -X POST repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>/events -f event=<event> -f body=<本文>
-    ```
+        ```bash
+        gh api -X POST repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>/events -f event=<event> -f body=<本文>
+        ```
 
-    下書きが無いまま送るときは、手順3の `POST` に `event` と `body` を足す
-- 「見送る」: 下書きを消す（`gh api -X DELETE repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>`）
-- 指摘の足し引き: 下書きを消し、直した指摘で手順3から置き直す。消す前に下書きのコメントの件数（`.../reviews/<id>/comments --jq length`）を見て、置いたときと違えばユーザーが書き足しているので、消さずに聞く
+    - 下書きが無いとき（指摘0件の Approve など）は、手順3の `POST` に今の head の `commit_id` と `event`・`body` を足して送る
+- 「見送る」: 下書きがあれば消す（`gh api -X DELETE repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>`）
+- 指摘の足し引き: 置き直す。置き直す前に、今の下書きのコメントを全部読み（`.../reviews/<id>/comments?per_page=100`）、その本文をそのまま引き継ぐ。ユーザーが GitHub の画面で書き足した・書き換えたコメントを消さないため。引き継いだうえで言われた指摘だけを足し引きし、下書きを消して手順3で置き直す
 
 ## 5. 報告
 
