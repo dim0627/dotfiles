@@ -46,7 +46,7 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 
 1. PR がマージか Close された → そう報告して終わる（出口）
 2. 入力にユーザーの答えがある → 手順4で答えどおりに動く。下書きが無くても（指摘0件で置かなかったときも）ここに入る
-3. 自分の下書きがある → ユーザーの番。下書きがあることと、送るかの答えを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す
+3. 自分の下書きがある → ユーザーの番。下書きがあることと、送るかの答えを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す。送るときの `event` と本文は、送ってと言われた時点で手順4が決める
 4. 自分の送ったレビューがまだ無い → 初回のレビュー
     - ブリーフのサブエージェントと盲検レビューのサブエージェントを、1メッセージで並列に立てる（立て方は下の「サブエージェントの立て方」）
         - ブリーフ: Skill ツールで `brief-pr` を呼ぶ
@@ -108,7 +108,8 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
     - 送る前に、判定に使った head と今の head を比べる。誰も読んでいないコミットにユーザーの名前で Approve を付けないため
         - 判定に使った head は、下書きがあればその `commit_id`。無ければ、同じ会話にあるこの PR の最後の報告に書いた head。どちらも無ければ送らずに聞く
         - 違えば、送らずに、間に入ったコミットがあることを報告して聞く。「古い head のまま送って」と言われたら、比べずに送る。「読み直して」と言われたら、今の下書きのコメントを全文報告に写してから下書きを消し、送ったレビューが無ければ手順2の4、あれば手順2の5を回す。5は再依頼が無くても回す。ユーザーが読み直しを頼んだため。新しい下書きには写したコメントを入れない。行番号が今の head とずれ、同じ指摘が重なるため。聞くときに、読み直すと下書きを消すこと、ユーザーが書いたコメントは画面で足し直してもらうことを添える
-    - `event` と本文は、手順5の「送るときの event と本文」で報告に出したものを使う。ユーザーが答えで変えたら、そちらに従う
+    - `event` と本文は、同じ会話にあるこの PR の最後の報告に出したものを使う。ユーザーが本文を指定したら、それを使う
+        - 報告が会話に無いとき、ユーザーが `event` だけを変えたとき、下書きのコメント数が報告のときと違うときは、手順5の「送るときの event と本文」で決め直す。報告が無かったときは、決めたものを見せて送らずに聞く
 
         ```bash
         gh api -X POST repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>/events -f event=<event> -f body=<本文>
@@ -146,8 +147,13 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
     2. このリポジトリでユーザーが最近送ったレビューの本文。同じ `event` で、行コメントの有無が同じものに合わせる
 
         ```bash
-        gh api -X GET search/issues -f q="repo:{owner}/{repo} is:pr reviewed-by:$ME" -f per_page=10 --jq '.items[].number'
-        gh api 'repos/{owner}/{repo}/pulls/<その番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\" and .state != \"PENDING\") | {state, body}]"
+        ME=$(gh api user --jq .login)
+        gh api -X GET search/issues -F q="repo:{owner}/{repo} is:pr reviewed-by:$ME" -f sort=updated -f order=desc -f per_page=10 --jq '.items[].number'
+        gh api 'repos/{owner}/{repo}/pulls/<その番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\" and .state != \"PENDING\") | {id, state, body, submitted_at}]"
+        gh api 'repos/{owner}/{repo}/pulls/<その番号>/reviews/<id>/comments?per_page=100' --jq 'map(select(.in_reply_to_id == null)) | length'
         ```
+
+        - `q` は `-F` で渡す。`-f` だと `{owner}` が置き換わらない
+        - 3本目で、そのレビューに付いた行コメントの数を数える。新しい `submitted_at` から順に、条件の合うものを探す
 
     3. どちらも無ければ、本文は空にする（`REQUEST_CHANGES` は本文が要るので、判定の理由を1文で書く）
