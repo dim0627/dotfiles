@@ -41,7 +41,7 @@ user-invocable: true
 - **PR を持つ子**: title が `PR #<番号>` で始まり、`のレビュー:` が続かない（`implement-to-pr` は PR が1本だけのとき、`pr-to-merge` は持つ PR ごとに、この形に付け直す）
 - それ以外の title の子は、終わったか決められない。アーカイブせず、報告に「判定できない子」として書く。調べ物などの子は、ユーザーが閉じる
 
-PR のリポジトリは、子の発言に出た `https://github.com/<owner>/<repo>/pull/<その番号>` から取る。
+PR のリポジトリは、子に `review:<owner>/<repo>#<その番号>` のタグ（`watch-review-requests` が付ける）があればそこから取る。無ければ、子の発言に出た `https://github.com/<owner>/<repo>/pull/<その番号>` から取る。
 
 - `mcp__claude-code-remote__list_events` を子の session id と `kinds: ["assistant"]`・`limit: 100` で呼んで探す。1回で読めるのは新しい側の100件で、`kinds` はその中から選ぶだけ。見つからず `has_more` が true なら、`before_id` に `first_id` を渡して古い側へ遡る。遡るのは5回まで
 - 見つけたリポジトリは、手順2の記録と同じフォルダの `~/.cache/watch-children/<自分の session id>-repos.json`（`{"<子の session id>": {"number": 123, "repo": "<owner>/<repo>"}}`）に書く。次の見回りで子の発言を読み直さないため。記録の `number` が今の title の番号と違えば、記録を使わずに探し直す
