@@ -38,13 +38,13 @@ user-invocable: true
 仕事が終わったかは、子の自己申告ではなく GitHub の状態で決める。どの PR が子の仕事かは、子の title で決める。スキルが付け直す title の形（`implement-to-pr`・`pr-to-merge`・`review-pr` の手順）に合わせている。子の発言に出ただけの PR は、子の仕事とは限らないので使わない。
 
 - **レビューの子**: title が `PR #<番号> のレビュー:` で始まる
-- **PR を持つ子**: title が `PR #<番号>` で始まり、`のレビュー:` が続かない
+- **PR を持つ子**: title が `PR #<番号>` で始まり、`のレビュー:` が続かない（`implement-to-pr` は PR が1本だけのとき、`pr-to-merge` は持つ PR ごとに、この形に付け直す）
 - それ以外の title の子は、終わったか決められない。アーカイブせず、報告に「判定できない子」として書く。調べ物などの子は、ユーザーが閉じる
 
 PR のリポジトリは、子の発言に出た `https://github.com/<owner>/<repo>/pull/<その番号>` から取る。
 
 - `mcp__claude-code-remote__list_events` を子の session id と `kinds: ["assistant"]`・`limit: 100` で呼んで探す。1回で読めるのは新しい側の100件で、`kinds` はその中から選ぶだけ。見つからず `has_more` が true なら、`before_id` に `first_id` を渡して古い側へ遡る。遡るのは5回まで
-- 見つけたリポジトリは、手順2の記録と同じフォルダの `~/.cache/watch-children/<自分の session id>-repos.json`（`{"<子の session id>": "<owner>/<repo>"}`）に書く。次の見回りで子の発言を読み直さないため
+- 見つけたリポジトリは、手順2の記録と同じフォルダの `~/.cache/watch-children/<自分の session id>-repos.json`（`{"<子の session id>": {"number": 123, "repo": "<owner>/<repo>"}}`）に書く。次の見回りで子の発言を読み直さないため。記録の `number` が今の title の番号と違えば、記録を使わずに探し直す
 - 同じ番号の URL が2つ以上のリポジトリで出たら、決められないので「判定できない子」にする
 
 判定のコマンドは、`ME` を取る行と同じ1回の Bash で打つ。シェルの変数は Bash の呼び出しをまたいで残らないため。`ME` が空なら判定せず、報告に書く。
