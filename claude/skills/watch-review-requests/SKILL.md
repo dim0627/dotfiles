@@ -24,7 +24,7 @@ gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false user-
 ```
 
 - リポジトリが複数なら `repo:` を並べる。引数が無ければ `repo:` を外す
-- `user-review-requested:` に当たるのは、自分が個人として `requested_reviewers` にいる PR だけ。`review-requested:` はチームへの依頼にも当たるが、`review-pr` と `watch-children` は個人の依頼しか見ないので使わない
+- `user-review-requested:` に当たるのは、自分が個人として頼まれた PR だけ。チームへの依頼は見ない。チームへの依頼はレビューを送った後も残ることがあり、`watch-children` がアーカイブするたびに子を作り直しうるため
 
 ## 2. 子がいない依頼に子を作る
 
@@ -55,5 +55,6 @@ Skill ツールで `watch-children` を呼び、その手順を最後までや�
 
 - 作った子: 1件1行で、title
 - 作れなかった依頼: 1件1行で、PR の番号と理由
+- 初回だけ: チームへの依頼は見ていないこと
 - `watch-children` の報告
 - 作った子も作れなかった依頼も無く、`watch-children` が「変わりなし」なら「変わりなし」の1行
