@@ -1,0 +1,57 @@
+---
+name: watch-review-requests
+description: 自分宛てのレビュー依頼を見回り、依頼ごとに review-pr を回す子のセッションを作り、終わった子を watch-children で片づける。「レビュー依頼を見て」で起動。
+user-invocable: true
+---
+
+# watch-review-requests（レビュー依頼を見回る）
+
+クラウドのセッションで使う。1回呼ぶと1回だけ見回って、報告して止まる。定期的に回すなら `/loop 15m /watch-review-requests <owner>/<repo>`。
+
+- 引数: 見るリポジトリ（`<owner>/<repo>`）。複数ならスペースで区切る。無ければ、自分が見られる全部のリポジトリから探す
+- このセッションは子を作って片づけるだけで、PR の中身は読まない。レビューは子が `review-pr` で回し、ユーザーは子と話して送るかを答える
+- クラウドのセッションでない（`mcp__claude-code-remote__create_session` が無い）なら、そう返して止まる
+
+## 1. 依頼を探す
+
+`ME` を取る行と同じ1回の Bash で探す。シェルの変数は Bash の呼び出しをまたいで残らないため。`ME` が空なら止めて報告する。
+
+```bash
+ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
+gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false review-requested:$ME repo:<owner>/<repo>" \
+  -f sort=updated -f order=desc -f per_page=100 \
+  --jq '.items[] | {number, title, repo: (.repository_url | sub(".*/repos/"; ""))}'
+```
+
+- リポジトリが複数なら `repo:` を並べる。引数が無ければ `repo:` を外す
+- `review-requested:` に当たるのは、今 `requested_reviewers` にいる PR だけ。レビューを送ると外れ、作者が頼み直すとまた当たる
+
+## 2. 子がいない依頼に子を作る
+
+`mcp__claude-code-remote__list_sessions` を `children: true`・`limit: 100` で呼ぶ（`has_more` なら `after_id` に `last_id` を渡して続きを読む）。アーカイブされていない子に `review:<owner>/<repo>#<番号>` のタグがあれば、その PR には子がいる。子は PR を見張っていて、頼み直されたら自分で再レビューするので、作らない。
+
+子のいない PR ごとに、`mcp__claude-code-remote__create_session` で子を作る。
+
+- `source_url`: `https://github.com/<owner>/<repo>`
+- `title`: `PR #<番号> のレビュー: <日本語の一言>`。一言は PR のタイトルから作る。`watch-children` はこの形の title を見て、レビューの子が終わったかを判定する
+- `tags`: `["review:<owner>/<repo>#<番号>"]`
+- `prompt`: `references/child-prompt.md` の `<…>` を埋めたもの
+    - 判定の係に渡す文脈: このセッションのリポジトリの決まり（`CLAUDE.md`・`AGENTS.md`）が、`review-pr` の判定の係に渡すものを決めていれば、その中身を読んで貼る。子のセッションには、このセッションのリポジトリも決まりも無いため。決まりが無ければ「なし」と書く
+    - dotfiles の clone 元: `git -C "$(readlink -f ~/.claude/skills/watch-review-requests)" remote get-url origin`
+
+作った子は、作ったそばから報告に書くために控える。作るのに失敗した PR は、作り直さずに理由と一緒に控える。次の見回りでもう一度作られる。
+
+## 3. 子を見回る
+
+Skill ツールで `watch-children` を呼び、その手順を最後までやる。答えを待っている子の通知と、終わった子のアーカイブはそちらに任せる。
+
+- レビューの子は、ユーザーがレビューを送って頼み直されていなければアーカイブされる。後で頼み直されたら、手順2が新しい子を作る
+
+## 4. 報告する
+
+手順1で見つけた依頼が全部、子がいた・子を作った・作れなかった、のどれかに入ったら、次を書いて止まる。
+
+- 作った子: 1件1行で、title
+- 作れなかった依頼: 1件1行で、PR の番号と理由
+- `watch-children` の報告
+- 作った子も作れなかった依頼も無く、`watch-children` が「変わりなし」なら「変わりなし」の1行
