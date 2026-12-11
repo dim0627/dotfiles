@@ -2,10 +2,12 @@
 name: create-pr
 description: 現在のブランチからプルリクエストを作成する。ユーザーが/create-prと打ったときだけでなく、PRを作成する場面では常にこのスキルを使うこと（gh pr create の直接実行は禁止 — --body 指定はリポジトリのPRテンプレートを黙って上書きするため。テンプレート踏襲・ブランチ確認等の手順を内包）
 user-invocable: true
-allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash(gh pr create*), Bash(git log *), Bash(git diff *), Bash(git add *), Bash(git commit *), Bash(git merge-base *), Bash(gh pr edit *), Bash(gh label list*), Bash(gh label create *), Bash(gh repo view*), Bash(gh api user*)
+allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash(gh pr create*), Bash(git log *), Bash(git diff *), Bash(git add *), Bash(git commit *), Bash(git merge-base *), Bash(gh pr edit *), Bash(gh label list*), Bash(gh label create *), Bash(gh repo view*), Bash(gh api *)
 ---
 
 現在のブランチの変更内容を分析し、PRを作成する。
+
+クラウドのセッションは `gh api` の REST しか通さない。このスキルの `gh pr`・`gh label`・`gh repo` は、`~/.claude/skills/create-pr/references/cloud-rest.md` の REST の形で打つ。
 
 ## 現在の状態
 
@@ -57,8 +59,6 @@ ls .github/PULL_REQUEST_TEMPLATE.md .github/pull_request_template.md docs/pull_r
 
 テンプレートがあれば、その構造・見出し・チェックリストを完全踏襲してPR本文を作成する。本文の型を定める他のどの指示よりも、リポジトリのテンプレートが優先する。
 
-クラウドのセッションは `gh pr` を断る。この手順と手順7の `gh pr` は、`~/.claude/skills/create-pr/references/cloud-rest.md` の REST の形で打つ。
-
 タイトルは70文字以内で簡潔に。本文は HEREDOC 形式で渡し、末尾にはハーネスがその会話で指定した PR 用の帰属表示をそのまま付ける:
 
 ```bash
@@ -94,7 +94,7 @@ gh pr edit <番号> --add-label needs-manual-check
 python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> --wait
 ```
 
-レビューのチェックが終わるまで（最長6分）待ち、作者がまだ対応していない指摘を出す（何を数えるかはスクリプト冒頭のコメント）。待つので、Bash の timeout は 600000 にする。ボットへの返信は、直さないものも含めてそのまま投稿する（返信の無いスレッドは残りに数えられる）。人への返信は下書きを見せて止める。
+レビューのチェックが終わるまで（最長5分）待ち、作者がまだ対応していない指摘を出す（何を数えるかはスクリプト冒頭のコメント）。待つので、Bash の timeout は 600000 にする。ボットへの返信は、直さないものも含めてそのまま投稿する（返信の無いスレッドは残りに数えられる）。人への返信は下書きを見せて止める。
 
 結果は、1行目を見てから終了コードで決める（`gave up` の行は終了コード 0・1・2 と一緒に出る）:
 

@@ -36,7 +36,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 上から順に、当てはまるものを1つ片づけてから手順1に戻る。push で CI とボットのレビューが走り直し、状態が変わるため。
 
-1. CI が走っている → PR を購読して止まり、CI の通知で起こされたら手順1から回す。購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
+1. CI が走っている（check-run も commit status も0件で、まだ登録されていないときも含む。見分け方は REST の表の「CI を読む」）→ REST の表の「CI を待つ」で待ち、起こされたら手順1から回す。購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
 2. CI が赤い → 失敗したジョブのログ（REST の表の「失敗したジョブのログ」）を読み、差分のせいか CI の不調かを切り分ける
     - 差分のせいなら、直して push する
     - CI の不調なら、その run の `run_attempt` を見る。1 なら失敗したジョブを流し直し、2 以上なら流し直さずに報告して止まる。起動をまたいでも、流し直しを1回に抑えるため
@@ -48,7 +48,6 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - 分類し終えたら、上の設計の変更に当たるものが1件でもあれば、返信せずにここで止まる。無ければ、直したものは push してから、直さないものはそのまま、`address-review` の手順8で返信する。push したなら、ボットのレビューを `create-pr` の手順8の「頼み直して待つ」で待つ。ここまで済ませてから手順1に戻る
     - 1回の起動で直して push するのは2回まで。3回目が要るなら、報告して止まる。ボットが直しのたびに新しい指摘を付けると、止まらずに回り続けるため
     - 手順8で人宛ての返信の下書きが出たら、手順1に戻らずに止まる
-    - 返信が済んだら、`address-review` の手順9（学びの振り分け）まで済ませる
 
 **完了条件**: 4つのどれにも当てはまらない。または、誰かの番になって止まる理由がある。
 
@@ -56,11 +55,11 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
-1. CI のチェックが全部終わり、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
+1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
 2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
-3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`pr-open-reviews.py <番号> --wait` が終了コード 0。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
+3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
-    - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で読む
+    - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
@@ -74,9 +73,9 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 そろったら、マージする。
 
-- リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md・依頼文）が聞かずにマージしてよいとしていれば、そのままマージする。決まりが無ければ、5つの結果を並べて見せ、ユーザーの GO を待つ
+- リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md、または依頼文に貼られたその決まり）が聞かずにマージしてよいとしていれば、決まりに書かれた除外に当たらないのを確かめて、そのままマージする。決まりが無いか、依頼文に「マージしてよい」とだけあって除外の条件が分からなければ、5つの結果を並べて見せ、ユーザーの GO を待つ
 - マージの方法（squash など）は決まりに従い、無ければ聞く
-- マージは `gh api -X PUT repos/{owner}/{repo}/pulls/<番号>/merge -f merge_method=<方法> -f sha=<head.sha>` で直接する。自動マージ（`ccr/auto_merge`）は、PR がもうマージできる状態だと 422（`clean status`）で断られるので使わない
+- マージは REST の表の「マージする」で、`sha` を付けて直接する（自動マージを使わない理由も表にある）
 - マージが断られたら、出たエラーを添えて報告して止まる。`sha` が違うと断られたら、読んだ後に push があったので手順1から回す
 
 ## 4. 報告

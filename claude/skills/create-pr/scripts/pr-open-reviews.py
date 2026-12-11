@@ -48,13 +48,28 @@ query($owner: String!, $repo: String!, $number: Int!) {
 }
 """
 
-# 待ちの後の sleep と gh の呼び出し（各60秒まで）を足しても、Bash ツールの timeout の上限（600秒）に収める。
-WAIT_LIMIT_SECONDS = 360
+# The whole run, waiting and every gh call included, stays under the Bash tool's 600-second limit:
+# each gh call is cut at the time left before DEADLINE_SECONDS, and waiting stops at WAIT_LIMIT_SECONDS.
+DEADLINE_SECONDS = 540
+WAIT_LIMIT_SECONDS = 300
 POLL_SECONDS = 20
+STARTED = time.time()
+
+
+class GhError(Exception):
+    pass
 
 
 def gh(args):
-    return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60, check=True).stdout
+    left = STARTED + DEADLINE_SECONDS - time.time()
+    if left <= 0:
+        raise GhError("out of time before: gh " + " ".join(args[:2]))
+    try:
+        return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=min(60, left), check=True).stdout
+    except subprocess.CalledProcessError as e:
+        raise GhError(f"gh {' '.join(args[:2])}: {e.stderr.strip()}") from e
+    except subprocess.TimeoutExpired as e:
+        raise GhError(f"gh {' '.join(args[:2])}: timed out") from e
 
 
 def gh_pages(path):
@@ -63,8 +78,8 @@ def gh_pages(path):
     while True:
         sep = "&" if "?" in path else "?"
         batch = json.loads(gh(["api", f"{path}{sep}per_page=100&page={page}"]))
-        if isinstance(batch, dict):
-            batch = batch.get("check_runs", batch.get("statuses", []))
+        if isinstance(batch, dict):  # check-runs wraps its list
+            batch = batch["check_runs"]
         items += batch
         if len(batch) < 100:
             return items
@@ -75,14 +90,25 @@ def is_bot(user):
     return not user or user.get("type") == "Bot"
 
 
+def login(user):
+    # A deleted account's comment can come back with user: null.
+    return (user or {}).get("login")
+
+
+LABEL_COUNTS = [
+    r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits:?\s*(\d+)",  # "ask: 1, IMO: 2, nits: 0"
+    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nits",  # "1 `ask:`, 2 `IMO:`, 0 `nits:`" / "(1 ask, 2 IMO, 0 nits"
+]
+
+
 def finding_count(body):
-    m = re.search(r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits:?\s*(\d+)", body, re.IGNORECASE)
-    if not m:
-        m = re.search(r"\(\s*(\d+)\s*ask,\s*(\d+)\s*IMO,\s*(\d+)\s*nits", body, re.IGNORECASE)
-    if m:
-        return sum(int(g) for g in m.groups())
+    """(kind, count): a bot posts a code review (ask/IMO/nits) and a security review ("N findings") separately."""
+    for pattern in LABEL_COUNTS:
+        m = re.search(pattern, body, re.IGNORECASE)
+        if m:
+            return "labels", sum(int(g) for g in m.groups())
     m = re.search(r"\b(\d+)\s+findings?\b", body, re.IGNORECASE)
-    return int(m.group(1)) if m else None
+    return ("findings", int(m.group(1))) if m else None
 
 
 def short(body):
@@ -105,6 +131,9 @@ def resolve_pr(pr, repo):
     if pr:
         return repo, int(pr)
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
+    if not branch:
+        # GitHub ignores an empty head filter and returns every PR.
+        raise RuntimeError("not on a branch: pass the PR number")
     pulls = json.loads(gh(["api", f"repos/{repo}/pulls?head={repo.split('/')[0]}:{branch}&state=all"]))
     if not pulls:
         raise RuntimeError(f"no PR for branch {branch}")
@@ -117,12 +146,14 @@ def review_checks(repo, number):
     latest = {}
     for c in gh_pages(f"repos/{repo}/commits/{head}/check-runs"):
         state = "SKIPPED" if c.get("conclusion") == "skipped" else ("DONE" if c["status"] == "completed" else "PENDING")
-        prev = latest.get(c["name"])
+        # Two apps can post checks with the same name; only a rerun by the same app replaces one.
+        key = ((c.get("app") or {}).get("slug"), c["name"])
+        prev = latest.get(key)
         if not prev or (c.get("started_at") or "") > (prev[2] or ""):
-            latest[c["name"]] = (c["name"], state, c.get("started_at"))
-    for s in gh_pages(f"repos/{repo}/commits/{head}/statuses"):
-        if s["context"] not in latest:  # newest first
-            latest[s["context"]] = (s["context"], "PENDING" if s["state"] == "pending" else "DONE", s.get("created_at"))
+            latest[key] = (c["name"], state, c.get("started_at"))
+    # The combined status already holds only the latest status of each context.
+    for s in json.loads(gh(["api", f"repos/{repo}/commits/{head}/status?per_page=100"]))["statuses"]:
+        latest.setdefault(("status", s["context"]), (s["context"], "PENDING" if s["state"] == "pending" else "DONE", s.get("created_at")))
     return list(latest.values())
 
 
@@ -154,7 +185,10 @@ def review_threads(repo, number):
     """[(resolved, path, line, [comment id, ...])]."""
     try:
         return [(t["resolved"], t["path"], t["line"], t["comment_ids"]) for t in json.loads(gh(["api", f"repos/{repo}/pulls/{number}/ccr/review_threads"]))]
-    except subprocess.CalledProcessError:
+    except GhError as e:
+        # Only the cloud proxy serves ccr/; elsewhere it is a 404 and GraphQL works.
+        if "404" not in str(e) and "Not Found" not in str(e):
+            raise
         owner, name = repo.split("/")
         data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"]))
         nodes = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
@@ -163,14 +197,14 @@ def review_threads(repo, number):
 
 def open_items(repo, number):
     pull = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))
-    author = pull["user"]["login"]
+    author = login(pull["user"])
     inline = {c["id"]: c for c in gh_pages(f"repos/{repo}/pulls/{number}/comments")}
     items = []
 
     answered_threads_by = {}
     for resolved, path, line, ids in review_threads(repo, number):
         comments = [inline[i] for i in ids if i in inline]
-        logins = [c["user"]["login"] for c in comments]
+        logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
         if resolved or author in logins:
             answered_threads_by[opener] = answered_threads_by.get(opener, 0) + 1
@@ -178,10 +212,10 @@ def open_items(repo, number):
         items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
     conversation = [
-        {"login": c["user"]["login"], "bot": is_bot(c["user"]), "body": c.get("body") or "", "at": c.get("created_at") or ""}
+        {"login": login(c["user"]), "bot": is_bot(c["user"]), "body": c.get("body") or "", "at": c.get("created_at") or ""}
         for c in gh_pages(f"repos/{repo}/issues/{number}/comments")
     ] + [
-        {"login": r["user"]["login"], "bot": is_bot(r["user"]), "body": r.get("body") or "", "at": r.get("submitted_at") or ""}
+        {"login": login(r["user"]), "bot": is_bot(r["user"]), "body": r.get("body") or "", "at": r.get("submitted_at") or ""}
         for r in gh_pages(f"repos/{repo}/pulls/{number}/reviews")
         # An approval's body ("LGTM") asks for nothing.
         if r.get("state") not in ("APPROVED", "PENDING")
@@ -194,19 +228,19 @@ def open_items(repo, number):
         if c["login"] == author or not c["body"].strip():
             continue
         if c["bot"]:
-            count = finding_count(c["body"])
-            if count is not None:
-                latest_bot_summary[c["login"]] = (count, c)
+            found = finding_count(c["body"])
+            if found:
+                latest_bot_summary[(c["login"], found[0])] = (found[1], c)
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
 
-    for login, (count, c) in latest_bot_summary.items():
+    for (bot, _), (count, c) in latest_bot_summary.items():
         replied = any(t > c["at"] for t in author_times)
-        if count > answered_threads_by.get(login, 0) and not replied:
+        if count > answered_threads_by.get(bot, 0) and not replied:
             items.append(
-                f"bot summary ({login}) reports {count} finding(s), "
-                f"{answered_threads_by.get(login, 0)} answered inline: {short(c['body'])}"
+                f"bot summary ({bot}) reports {count} finding(s), "
+                f"{answered_threads_by.get(bot, 0)} answered inline: {short(c['body'])}"
             )
     return pull["html_url"], items
 
