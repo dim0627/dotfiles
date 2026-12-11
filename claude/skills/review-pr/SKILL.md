@@ -108,7 +108,7 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
     - 送る前に、判定に使った head と今の head を比べる。誰も読んでいないコミットにユーザーの名前で Approve を付けないため
         - 判定に使った head は、下書きがあればその `commit_id`。無ければ、同じ会話にあるこの PR の最後の報告に書いた head。どちらも無ければ送らずに聞く
         - 違えば、送らずに、間に入ったコミットがあることを報告して聞く。「古い head のまま送って」と言われたら、比べずに送る。「読み直して」と言われたら、今の下書きのコメントを全文報告に写してから下書きを消し、送ったレビューが無ければ手順2の4、あれば手順2の5を回す。5は再依頼が無くても回す。ユーザーが読み直しを頼んだため。新しい下書きには写したコメントを入れない。行番号が今の head とずれ、同じ指摘が重なるため。聞くときに、読み直すと下書きを消すこと、ユーザーが書いたコメントは画面で足し直してもらうことを添える
-    - `event` はユーザーの答えで決め、言っていなければ聞く（`APPROVE`・`COMMENT`・`REQUEST_CHANGES`）。本文はユーザーの決まり（CLAUDE.md など）に合わせる
+    - `event` と本文は、手順5の「送るときの event と本文」で報告に出したものを使う。ユーザーが答えで変えたら、そちらに従う
 
         ```bash
         gh api -X POST repos/{owner}/{repo}/pulls/<番号>/reviews/<下書きの id>/events -f event=<event> -f body=<本文>
@@ -136,3 +136,18 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 - 指摘の要約。1件ずつ「何の話か → 誰が何に困るか → 作者に何を求めるか」を平易な1〜2文で書く。PR に置く文面が英語でも、報告はユーザーの言語で書く
 - ユーザーが人として決めること（判定のサブエージェントが返したもの）
 - 今だれの番か（ユーザー・作者）と、ユーザーにやってほしいこと（送るかの GO など）
+- 送るかを聞くときは、送るときの `event` と本文を決めて、そのまま見せる。ユーザーが「OK」だけで送れるようにする
+
+### 送るときの event と本文
+
+- `event` は判定から決める: Approve と Approve（コメント付き）は `APPROVE`、Request changes は `REQUEST_CHANGES`
+- 本文は、次の順で最初に見つかったものに合わせる。ユーザーに聞かない
+    1. ユーザーの決まり（CLAUDE.md など）に、レビューの本文の書き方（口癖）が書いてあれば、それ
+    2. このリポジトリでユーザーが最近送ったレビューの本文。同じ `event` で、行コメントの有無が同じものに合わせる
+
+        ```bash
+        gh api -X GET search/issues -f q="repo:{owner}/{repo} is:pr reviewed-by:$ME" -f per_page=10 --jq '.items[].number'
+        gh api 'repos/{owner}/{repo}/pulls/<その番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\" and .state != \"PENDING\") | {state, body}]"
+        ```
+
+    3. どちらも無ければ、本文は空にする（`REQUEST_CHANGES` は本文が要るので、判定の理由を1文で書く）
