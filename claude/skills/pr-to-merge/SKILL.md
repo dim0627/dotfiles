@@ -55,18 +55,6 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 ## 3. マージの判定
 
-判定の前に、下の条件3がそろっていれば、レビューを頼み直す。条件2の `blocked` で止まる前に打つのは、必須のレビューが足りない `blocked` は頼み直さないと解けないため。
-
-- 頼む相手は、次の人（ボットと PR の作者を除く）。どの人ももうこの PR をレビューしたので、頼み直しの通知で驚かない。聞かずに頼む
-    - 判定が `CHANGES_REQUESTED` の人。判定は下の条件4の数え方（`COMMENTED` を除いた最後のもの）
-    - 最後のコミットに届く Approve（下の条件4で数えるもの）が誰にも無いとき、次のどちらかの人
-        - 判定が `APPROVED` だが、条件4で数えられない人
-        - 判定が無く、本文のある `COMMENTED` レビューを送った人。本文の空の `COMMENTED` は行への返信なので数えない
-        - どちらも、その人の判定（判定が無ければ最後の本文のあるレビュー）の `commit_id` から `head.sha` までが base の取り込みだけなら頼まない。見ていない差分が無いため。下の条件4の `approval-still-covers.sh` が 0 かで見る
-- PR が draft の間は頼まない
-- 相手ごとに、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にもういれば頼まない。いなければ `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼む。断られたら（422 など）、報告に書いて先に進む
-- 頼み直した人がいれば、レビュアーの番として報告する。頼む相手が0人で、`requested_reviewers` の `users` も `teams` も空なのに条件4が欠けるなら、ユーザーの番（レビュアーを付けてほしい）として報告する
-
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
@@ -79,6 +67,9 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
     - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
+    - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
+        - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
+        - いなければ、聞かずに `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる。その人はもうこの PR をレビューしているので、頼み直しの通知で驚かない
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、マージする。
@@ -92,6 +83,6 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 止まったとき・マージしたときに、次を書く:
 
-- やったこと（直した・返信した・流し直した件数と、push した SHA、頼み直した人）
+- やったこと（直した・返信した・流し直した件数と、push した SHA）
 - 今だれの番か（ユーザー・レビュアー・CI）と、その理由
 - ユーザーにやってほしいこと（承認を待つ返信の下書き・マージの GO など）。下書きはそのまま貼れる形で添える
