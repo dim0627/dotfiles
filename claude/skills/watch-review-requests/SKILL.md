@@ -18,9 +18,9 @@ user-invocable: true
 
 ```bash
 ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
-gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false user-review-requested:$ME repo:<owner>/<repo>" \
-  -f sort=updated -f order=desc -f per_page=100 \
-  --jq '.items[] | {number, title, author: .user.login, repo: (.repository_url | sub(".*/repos/"; ""))}'
+for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false user-review-requested:$ME repo:<owner>/<repo>" \
+  -f sort=updated -f order=desc -f per_page=100 -f page=$p \
+  --jq '.items[] | {number, title, author: .user.login, repo: (.repository_url | sub(".*/repos/"; ""))}'; done
 ```
 
 - リポジトリが複数なら `repo:` を並べる。引数が無ければ `repo:` を外す
