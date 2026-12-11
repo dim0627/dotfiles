@@ -20,7 +20,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 ## 1. 状態を読む
 
-- クラウドのセッションなら、最初にスキルの置き場（dotfiles の clone）を最新にする（手元の dotfiles はユーザーの作業コピーなので触らない）: `d=$(readlink -f ~/.claude/skills/pr-to-merge) && git -C "$d" pull -q --ff-only`。失敗したら（clone でない・ネットワーク・手元の変更）報告に1行書いて先へ進む
+- クラウドのセッションなら、最初にスキルの置き場（dotfiles の clone）を最新にする（手元の dotfiles はユーザーの作業コピーなので触らない）: `d=$(readlink -f ~/.claude/skills/pr-to-merge) && [ "$(git -C "$d" branch --show-current)" = main ] && git -C "$d" pull -q --ff-only`。失敗したら（clone でない・main 以外のブランチ・ネットワーク・手元の変更）報告に1行書いて先へ進む。dotfiles 自身の PR を回すと clone が PR のブランチにいて、pull しても main のルールは届かないため
     - 長く生きるセッションは、作られたときの写しを読み続け、後で入ったルールが届かない。このスキルの本文はもう読み込まれているので、変わった分はこの起動の後で読む部品のスキル（`address-review` など）と、次の起動から効く。CLAUDE.md はセッションの開始時にしか読まれないので、変わってもこのセッションには届かない
 - PR: `gh api repos/{owner}/{repo}/pulls/<番号>`（`state`・`merged`・`draft`・`mergeable`・`mergeable_state`・`head.sha`・`head.ref`・`base.ref`・`title`・`body`）
 - CI: REST の表の「CI を読む」で、`head.sha` の check-run と commit status
