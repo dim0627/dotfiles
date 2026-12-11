@@ -165,7 +165,7 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
     - グローバルの CLAUDE.md の「直したと伝えるだけの返信は人宛でも投稿してよい」という例外は、ここでは使わない
     - リポジトリの決まり（AGENTS.md・そのリポジトリの CLAUDE.md）か依頼文が、直したと伝える返信を聞かずに送ってよいと書いているときだけ、それを聞かずに送る
 - 直したと返信したスレッドは resolve する（REST の表の「スレッドを resolve する」）。質問への答え・直さない理由を返したスレッドは、相手が読んで閉じるので開けたままにする
-- 人の指摘を直して push し、その人への返信を送ったら、聞かずにその人にレビューを頼み直す（`gh api -X POST repos/{owner}/{repo}/pulls/{number}/requested_reviewers -f 'reviewers[]=<login>'`）。指摘を書いた人はもうこの PR に関わっているので、頼み直しの通知で驚かない。もう `requested_reviewers` にいれば頼まない
+- レビューの頼み直しは、ボットのレビューを待ち終えてから、`pr-to-merge` のマージの判定の条件4の決まりで打つ。`pr-to-merge` から呼ばれたときは、そちらの条件4に任せてここでは打たない。ボットの指摘でまた push すると、頼み直しの通知が2回飛ぶため
 
 ### 9. 学びの振り分け
 

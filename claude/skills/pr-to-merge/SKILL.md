@@ -67,9 +67,10 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
     - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
-    - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
-        - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
-        - いなければ、聞かずに `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる。その人はもうこの PR をレビューしているので、頼み直しの通知で驚かない
+    - そろっていないときは、次の人に聞かずにレビューを頼み直し、レビュアーの番として止まる。どちらももうこの PR をレビューした人なので、頼み直しの通知で驚かない
+        - 判定が `CHANGES_REQUESTED` の人
+        - 判定が `APPROVED` だが最後のコミットに届かない人。ただし、最後のコミットに届く Approve がほかの人にあれば頼まない（条件4はその人の Approve が無くても満たせる）
+    - 頼み直しは、PR が draft の間はしない。相手ごとに、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にもういれば頼まない。いなければ `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼む。断られたら（422 など）、頼まずに報告に書く
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、マージする。
@@ -83,6 +84,6 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 止まったとき・マージしたときに、次を書く:
 
-- やったこと（直した・返信した・流し直した件数と、push した SHA）
+- やったこと（直した・返信した・流し直した件数と、push した SHA、頼み直した人）
 - 今だれの番か（ユーザー・レビュアー・CI）と、その理由
 - ユーザーにやってほしいこと（承認を待つ返信の下書き・マージの GO など）。下書きはそのまま貼れる形で添える
