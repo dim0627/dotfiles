@@ -51,10 +51,10 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 3. 自分の下書きがある → ユーザーの番。下書きがあることと、送るかの答えを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す。送るときの `event` と本文は、送ってと言われた時点で手順4が決める
 4. 自分の送ったレビューがまだ無い → 初回のレビュー
     - 本体が `references/blind-review.md` の手順1で `review-code`（触れていれば `security-review` も）を呼ぶ。チェックアウトは下の「本体のチェックアウト」
-    - 指摘が戻ってから、ブリーフのサブエージェントと盲検の仕上げのサブエージェントを1メッセージで並列に立てる（立て方は下の「サブエージェントの立て方」）。ブリーフを先に立てると、ブリーフの全文（作者の意図・関係するチケット）が通知として本体に入り、本体が `review-code` の args を書く段でそれに引かれる
+    - 指摘が戻ってから、ブリーフのサブエージェントと盲検の仕上げのサブエージェントを1メッセージで並列に立てる（立て方は下の「サブエージェントの立て方」）。ブリーフを先に立てると、ブリーフの全文（作者の意図・関係するチケット）が通知として本体に入り、本体が `review-code` の中でレンズと採点者への依頼文を書き、指摘を刈る段でそれに引かれる
         - ブリーフ: Skill ツールで `brief-pr` を呼ばせる
         - 盲検の仕上げ: `references/blind-review.md` の手順2〜4で、本体が出した指摘を既存のやり取りと照らして絞り、PR に置く形にする
-        - 設計の文書だけの PR（手順1で `review-code` も `security-review` も流さなかった）は、仕上げを立てない
+        - 設計の文書だけの PR（手順1で何も流さなかった）は、仕上げを立てない
     - 両方が戻ったら、判定のサブエージェントを立てる。`references/judge.md` の手順で、ブリーフと仕上げの結果（設計の文書だけの PR なら、そう書いた1行）から判定と置く指摘を決める。本体の `review-code` の結果そのものは渡さない。仕上げが落とした指摘が戻ってくるため
     - 手順3で下書きを置き、手順5で報告して止まる
 5. 送った後に、自分が `requested_reviewers` に戻っている → 再レビュー
@@ -89,18 +89,18 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 `review-code`・`security-review` を流す前に、本体が PR の head を別の worktree に出す。作業ディレクトリの clone は PR の head を指していないので、そのまま読むと base 側のファイルをレビューしてしまう。
 
 ```bash
-W="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.claude/worktrees/review-<番号>"
+R="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" && cd "$R" && W="$R/.claude/worktrees/review-<番号>"
 git worktree remove --force "$W" 2>/dev/null; git worktree prune
 git fetch --no-prune origin +pull/<番号>/head:refs/remotes/pr/<番号> <base>
 git worktree add --detach "$W" pr/<番号> && git -C "$W" rev-parse HEAD
 ```
 
 - `+` は、作者が force push した後でも `pr/<番号>` を今の head に合わせるため。最後に出た SHA が手順1の head と違えば、止めて報告する
-- W の置き場所は clone の根から決める。前の回が W の中で止まっていても、W の中に W を作らない
+- 最初に clone の根（R）へ `cd` する。前の回が W の中で止まっていると、W の中に W を作るか、W を消した直後に今いるディレクトリが無くなって残りのコマンドが落ちる
 - 呼ぶ前に `cd "$W"` で worktree に入る。`security-review` は今いるディレクトリの差分を見る
-- `review-code` の args に渡すのは、対象の欄だけ。中身は、差分の取り方（`git diff origin/<base>...pr/<番号>`）と次の3行
+- `review-code` の args に渡すのは、対象の欄だけ。中身は、差分の取り方（`git diff origin/<base>...pr/<番号>`）と次の3行。`review-code` の中でレンズと採点者への依頼文を書くときも、3行を逐語で写す
     - 「コードは `<W の絶対パス>` の下を読み、Grep する」。`review-code` の入力に作業ディレクトリの欄が無い。追加観点に書くとレンズには届くが採点者には届かず、採点者が base 側のファイルを読んで指摘を落とす
-    - 「指摘の場所はリポジトリの根からのパスで `file:line` と書く」。W の絶対パスで返ると、下書きを置くときに PR の差分のファイルと照らせない
+    - 「指摘の場所は `<W の絶対パス>` からの相対パスで `file:line` と書く（例 `src/x.ts:42`）」。W の絶対パスで返ると、下書きを置くときに PR の差分のファイルと照らせない
     - 「PR #<番号> 自身の本文とコメントは読まない」。履歴のレンズが過去の PR を引くときに、この PR の作者の説明を読んでしまう
 - PR のタイトル・本文・作者の説明・リポジトリの決まりは、args のどの欄にも入れない。盲検は、`review-code` が立てるレンズと採点のサブエージェントのところで効く
 - 指摘が戻ったら、clone に `cd` で戻り、`git worktree remove --force "$W"` で消す
