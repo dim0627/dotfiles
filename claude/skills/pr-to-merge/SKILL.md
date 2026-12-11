@@ -69,8 +69,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
     - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
         - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
-        - いなければ、依頼するかをユーザーに聞く。依頼すると相手に通知が飛ぶため。その人の指摘をこの起動で直したなら、`address-review` の手順8で頼み直しているので聞かない
-        - GO が出たら `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる
+        - いなければ、聞かずに `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる。その人はもうこの PR をレビューしているので、頼み直しの通知で驚かない
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、マージする。
