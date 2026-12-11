@@ -26,6 +26,10 @@ gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '[.users[].l
 gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\") | {id, state, body, commit_id, submitted_at}]"
 ```
 
+- クラウドのセッションで動いているなら、セッションのタイトルを `PR #<番号> のレビュー: <日本語の一言>` に付け直す（例 `PR #456 のレビュー: 締め切りの計算`）。セッションの一覧で、何の作業か思い出せるようにするため
+    - `mcp__claude-code-remote__get_session` を引数なしで呼んで自分の session id とタイトルを取り、`mcp__claude-code-remote__set_session_title` で付ける
+    - タイトルがもうこの形なら付け直さない。ツールが無い環境（手元の CLI）と、1つのセッションでほかの作業も回しているとき（複数の PR を順に回す親など）は飛ばす
+
 `reviews` は100件を超えたら `&page=2` 以降も読む。自分のレビューを2つに分ける。
 
 - 下書き: `state` が `PENDING` のもの
