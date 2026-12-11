@@ -50,10 +50,12 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 2. 入力にユーザーの答えがある → 手順4で答えどおりに動く。下書きが無くても（指摘0件で置かなかったときも）ここに入る
 3. 自分の下書きがある → ユーザーの番。下書きがあることと、送るかの答えを待っていることを報告して止まる。前の起動の判定は残っていないので、聞かれたら下書きの中身から言い直す。送るときの `event` と本文は、送ってと言われた時点で手順4が決める
 4. 自分の送ったレビューがまだ無い → 初回のレビュー
-    - ブリーフのサブエージェントをバックグラウンドで立てる（立て方は下の「サブエージェントの立て方」）。Skill ツールで `brief-pr` を呼ばせる
-    - 待つ間に、本体が `references/blind-review.md` の手順1で `review-code`（触れていれば `security-review` も）を呼ぶ。チェックアウトは下の「本体のチェックアウト」
-    - 両方そろったら、盲検の仕上げのサブエージェントを立てる。`references/blind-review.md` の手順2〜4で、本体が出した指摘を既存のやり取りと照らして絞り、PR に置く形にする
-    - 仕上げが戻ったら、判定のサブエージェントを立てる。`references/judge.md` の手順で、ブリーフと仕上げの結果から判定と置く指摘を決める
+    - 本体が `references/blind-review.md` の手順1で `review-code`（触れていれば `security-review` も）を呼ぶ。チェックアウトは下の「本体のチェックアウト」
+    - 指摘が戻ってから、ブリーフのサブエージェントと盲検の仕上げのサブエージェントを1メッセージで並列に立てる（立て方は下の「サブエージェントの立て方」）。ブリーフを先に立てると、結果が通知として本体に入り、本体がレンズと採点者への依頼文を書く段で作者の意図を知ってしまう
+        - ブリーフ: Skill ツールで `brief-pr` を呼ばせる
+        - 盲検の仕上げ: `references/blind-review.md` の手順2〜4で、本体が出した指摘を既存のやり取りと照らして絞り、PR に置く形にする
+        - 設計の文書だけの PR（手順1で `review-code` を流さなかった）は、仕上げを立てない
+    - 両方が戻ったら、判定のサブエージェントを立てる。`references/judge.md` の手順で、ブリーフと仕上げの結果（設計の文書だけの PR なら、そう書いた1行）から判定と置く指摘を決める。本体の `review-code` の結果そのものは渡さない。仕上げが落とした指摘が戻ってくるため
     - 手順3で下書きを置き、手順5で報告して止まる
 5. 送った後に、自分が `requested_reviewers` に戻っている → 再レビュー
     - GitHub は、レビューを送った人を `requested_reviewers` から外す。そこに戻っているのは、作者がもう一度頼んだということ
@@ -67,12 +69,12 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
 
 ### サブエージェントの立て方
 
-- どれも `general-purpose` で、PR のコードを読むもの（ブリーフ・盲検レビュー・再レビュー）は `isolation: "worktree"` を付ける
+- どれも `general-purpose` で、PR のコードを読むもの（ブリーフ・盲検の仕上げ・再レビュー）は `isolation: "worktree"` を付ける
 - 依頼文に入れるもの: PR の URL、base と head の SHA、読む references のパス（`~/.claude/skills/review-pr/references/<ファイル>`）、「GitHub には書かない。結果は返すだけ」
 - PR のコードを読むものには、最初に次を打たせる。`--no-prune` を付けて、並んで動くほかのサブエージェントの ref に触らないようにする
 
     ```bash
-    git fetch --no-prune origin pull/<番号>/head:refs/remotes/pr/<番号> <base>
+    git fetch --no-prune origin +pull/<番号>/head:refs/remotes/pr/<番号> <base>
     git checkout --detach pr/<番号>
     ```
 
@@ -80,19 +82,24 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
     - `brief-pr` の `gh pr view`・`gh pr checks` は、`gh api` の REST で読み替える
     - clone は worktree にあるので、ユーザーに聞く手順は飛ばす
     - 結果は Artifact の URL だけでなく、要旨・コードを読む前提・読んだ設計の文書とチケットの要点をテキストで全部返す。判定のサブエージェントが、作者の意図と指摘を照らすのに使うため
-- 盲検の仕上げと判定のサブエージェントには、それまでの結果を全文で渡す
+- 盲検の仕上げには本体の `review-code`（と `security-review`）の結果を、判定にはブリーフと仕上げの結果を、全文で渡す
 
 ### 本体のチェックアウト
 
-`review-code`・`security-review` を流す前に、本体が PR の head を別の worktree に出し、そこを対象にする。作業ディレクトリの clone は、サブエージェントが worktree を切る元なので動かさない。
+`review-code`・`security-review` を流す前に、本体が PR の head を別の worktree に出す。作業ディレクトリの clone は PR の head を指していないので、そのまま読むと base 側のファイルをレビューしてしまう。
 
 ```bash
-git fetch --no-prune origin pull/<番号>/head:refs/remotes/pr/<番号> <base>
-git worktree add --detach "$(git rev-parse --show-toplevel)/.claude/worktrees/review-<番号>" pr/<番号>
+W="$(git rev-parse --show-toplevel)/.claude/worktrees/review-<番号>"
+git worktree remove --force "$W" 2>/dev/null; git worktree prune
+git fetch --no-prune origin +pull/<番号>/head:refs/remotes/pr/<番号> <base>
+git worktree add --detach "$W" pr/<番号> && git -C "$W" rev-parse HEAD
 ```
 
-- Skill の args に渡すのは、対象の差分（`git diff origin/<base>...pr/<番号>`）と worktree の場所だけ。PR のタイトル・本文・作者の説明・ブリーフの結果は入れない。盲検は、`review-code` が立てるレンズと採点のサブエージェントのところで効く
-- 終わったら `git worktree remove` で消す
+- `+` は、作者が force push した後でも `pr/<番号>` を今の head に合わせるため。最後に出た SHA が手順1の head と違えば、止めて報告する
+- 呼ぶ前に `cd "$W"` で worktree に入る。`security-review` は今いるディレクトリの差分を見る
+- `review-code` の args に渡すのは、対象の差分（`git diff origin/<base>...pr/<番号>`）と、追加観点として「コードは `<W の絶対パス>` の下を読み、Grep する」の1行だけ。`review-code` の入力に作業ディレクトリの欄が無く、レンズに場所を伝えるのはこの欄しかない
+- PR のタイトル・本文・作者の説明・リポジトリの決まりは、args にも追加観点にも入れない。盲検は、`review-code` が立てるレンズと採点のサブエージェントのところで効く
+- 指摘が戻ったら、clone に `cd` で戻り、`git worktree remove --force "$W"` で消す
 
 **完了条件**: 選んだ1つをやり終えたか、止まる理由を報告に書ける。
 
