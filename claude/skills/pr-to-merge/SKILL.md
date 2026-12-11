@@ -57,12 +57,15 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 判定の前に、下の条件3がそろっていれば、レビューを頼み直す。条件2の `blocked` で止まる前に打つのは、必須のレビューが足りない `blocked` は頼み直さないと解けないため。
 
-- 頼む相手は、この PR にレビューを送った人（ボットと PR の作者を除く。`COMMENTED` だけの人も含む）のうち、最後のレビューの `commit_id` が `head.sha` でない人。もうこの PR をレビューした人なので、頼み直しの通知で驚かない。聞かずに頼む
-    - 最後の判定が `APPROVED` で、下の条件4の `approval-still-covers.sh` が 0 の人には頼まない。その Approve はまだ数えられる
-    - `mergeable_state` が `clean` か `has_hooks` なら、最後の判定が `APPROVED` の人には頼まない。足りない Approve は無い
+- 頼む相手は、次の人（ボットと PR の作者を除く）。どの人ももうこの PR をレビューしたので、頼み直しの通知で驚かない。聞かずに頼む
+    - 判定が `CHANGES_REQUESTED` の人。判定は下の条件4の数え方（`COMMENTED` を除いた最後のもの）
+    - 最後のコミットに届く Approve（下の条件4で数えるもの）が誰にも無いとき、次のどちらかの人
+        - 判定が `APPROVED` だが、条件4で数えられない人
+        - 判定が無く、本文のある `COMMENTED` レビューを送った人。本文の空の `COMMENTED` は行への返信なので数えない
+        - どちらも、その人の判定（判定が無ければ最後の本文のあるレビュー）の `commit_id` から `head.sha` までが base の取り込みだけなら頼まない。見ていない差分が無いため。下の条件4の `approval-still-covers.sh` が 0 かで見る
 - PR が draft の間は頼まない
 - 相手ごとに、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にもういれば頼まない。いなければ `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で頼む。断られたら（422 など）、報告に書いて先に進む
-- 頼む相手が0人で `requested_reviewers` も空なのに条件4が欠けるなら、レビュアーの番ではなくユーザーの番（レビュアーを付けてほしい）として報告する
+- 頼み直した人がいれば、レビュアーの番として報告する。頼む相手が0人で、`requested_reviewers` の `users` も `teams` も空なのに条件4が欠けるなら、ユーザーの番（レビュアーを付けてほしい）として報告する
 
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
