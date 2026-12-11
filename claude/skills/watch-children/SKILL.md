@@ -9,7 +9,7 @@ user-invocable: true
 親のセッション（ユーザーと会話して、作業ごとに子のセッションを作るセッション）で使う。1回呼ぶと1回だけ見回って、報告して止まる。
 
 - 見るのは、このセッションが `create_session` で作った子だけ。セッションがアーカイブできるのは自分が作った子だけで、ユーザーがアプリから作ったセッションは子にならないため
-- 子の中身（差分・スレッド）は読まない。読むのは子の一覧と、子が終わったかを決めるのに要る GitHub の状態だけ。親が長く生きても文脈が膨らまないようにするため
+- 子の中身（差分・スレッド）は読まない。読むのは子の一覧、PR のリポジトリを探すための子の発言（子ごとに1回だけ）、子が終わったかを決める GitHub の状態だけ。親が長く生きても文脈が膨らまないようにするため
 - 子の代わりに答えない。子が待っている問いは子の言葉で、ユーザーの答えではない
 - クラウドのセッションでない（`mcp__claude-code-remote__list_sessions` が無い）なら、そう返して止まる
 
@@ -28,32 +28,43 @@ user-invocable: true
 
 ## 3. 終わった子をアーカイブする
 
-アーカイブするのは、止まっていて（`status_bucket` が `SESSION_STATUS_BUCKET_COMPLETED` か `SESSION_STATUS_BUCKET_REVIEW_READY`）、仕事が終わった子。動いている子と待っている子は、次の見回りまで待つ。
+次の全部に当てはまる子だけを、アーカイブするかの判定にかける。
 
-仕事が終わったかは、子の自己申告ではなく GitHub の状態で決める。子の PR は、子の発言に出た PR の URL から拾う。
+- 止まっている: `status_bucket` が `SESSION_STATUS_BUCKET_COMPLETED` か `SESSION_STATUS_BUCKET_REVIEW_READY`
+- 手順2で「待っている子」にしなかった
+- 最後に動いてから2時間たった（`updated_at` で見る）。ユーザーが子と話している途中や、PR を順に出す子の1本目と2本目の間に閉じないため
+- タグが `epic:` で始まらない。長く生きる前提の子だから
 
-- `mcp__claude-code-remote__list_events` を子の session id と `kinds: ["assistant"]`・`limit: 100` で呼び、子の発言に出た `https://github.com/<owner>/<repo>/pull/<番号>` を全部拾う
-    - 1回で読めるのは新しい側の100件で、`kinds` はその中から選ぶだけ。URL が1つも無く `has_more` が true なら、`before_id` に `first_id` を渡して古い側へ遡る。遡るのは5回まで
+仕事が終わったかは、子の自己申告ではなく GitHub の状態で決める。どの PR が子の仕事かは、子の title で決める。スキルが付け直す title の形（`implement-to-pr`・`pr-to-merge`・`review-pr` の手順）に合わせている。子の発言に出ただけの PR は、子の仕事とは限らないので使わない。
 
-子の種類ごとに、終わりを決める。
+- **レビューの子**: title が `PR #<番号> のレビュー:` で始まる
+- **PR を持つ子**: title が `PR #<番号>` で始まり、`のレビュー:` が続かない
+- それ以外の title の子は、終わったか決められない。アーカイブせず、報告に「判定できない子」として書く。調べ物などの子は、ユーザーが閉じる
 
-- **レビューの子**（title が `PR #<番号> のレビュー:` で始まる。`review-pr` が付ける形）: 拾った URL のうち、その番号の PR を見る。自分が送ったレビュー（`PENDING` 以外）があり、`PENDING` の下書きが無く、`requested_reviewers` に自分がいなければ終わり。PR がマージか Close されていても終わり
+PR のリポジトリは、子の発言に出た `https://github.com/<owner>/<repo>/pull/<その番号>` から取る。
+
+- `mcp__claude-code-remote__list_events` を子の session id と `kinds: ["assistant"]`・`limit: 100` で呼んで探す。1回で読めるのは新しい側の100件で、`kinds` はその中から選ぶだけ。見つからず `has_more` が true なら、`before_id` に `first_id` を渡して古い側へ遡る。遡るのは5回まで
+- 見つけたリポジトリは、手順2の記録と同じフォルダの `~/.cache/watch-children/<自分の session id>-repos.json`（`{"<子の session id>": "<owner>/<repo>"}`）に書く。次の見回りで子の発言を読み直さないため
+- 同じ番号の URL が2つ以上のリポジトリで出たら、決められないので「判定できない子」にする
+
+判定のコマンドは、`ME` を取る行と同じ1回の Bash で打つ。シェルの変数は Bash の呼び出しをまたいで残らないため。`ME` が空なら判定せず、報告に書く。
+
+- **レビューの子**: 自分が送ったレビュー（`PENDING` 以外）があり、`PENDING` の下書きが無く、`requested_reviewers` に自分がいなければ終わり。PR がマージか Close されていても終わり
 
     ```bash
-    ME=$(gh api user --jq .login)
-    gh api 'repos/<owner>/<repo>/pulls/<番号>' --jq '{state, merged, requested: [.requested_reviewers[].login]}'
+    ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
+    gh api 'repos/<owner>/<repo>/pulls/<番号>' --jq '{state, merged, requested: [.requested_reviewers[].login]}' && \
     gh api 'repos/<owner>/<repo>/pulls/<番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\") | .state]"
     ```
 
-- **それ以外の子**: 拾った PR が全部マージか Close されていれば終わり。`implement-to-pr` は1つの作業で PR を2本以上出すことがあるため、全部を見る
+- **PR を持つ子**: PR の作者が自分で、マージか Close されていれば終わり。作者が自分でなければ「判定できない子」にする
 
     ```bash
-    gh api 'repos/<owner>/<repo>/pulls/<番号>' --jq '{state, merged}'
+    ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
+    gh api 'repos/<owner>/<repo>/pulls/<番号>' --jq "{state, merged, mine: (.user.login == \"$ME\")}"
     ```
 
-- PR の URL を1つも拾えない子は、終わったか決められない。アーカイブせず、報告に「PR が見つからない子」として書く。PR を出さない仕事（調べ物など）の子は、ユーザーが閉じる
-
-終わった子は `mcp__claude-code-remote__archive_session` でアーカイブする。間違えたら `mcp__claude-code-remote__unarchive_session` で戻せる。
+終わった子は `mcp__claude-code-remote__archive_session` でアーカイブし、`-repos.json` からその子の行を消す。間違えたら `mcp__claude-code-remote__unarchive_session` で戻せる。
 
 ## 4. 報告する
 
@@ -61,5 +72,5 @@ user-invocable: true
 
 - 待っている子: 1件1行で、title と聞かれていること
 - アーカイブした子: 1件1行で、title と終わった理由（「PR #123 がマージされた」「レビューを送った」）
-- PR が見つからない子: 1件1行で、title だけ
+- 判定できない子: 1件1行で、title と理由（「title に PR の番号が無い」「PR の URL が見つからない」など）
 - どれも無ければ「変わりなし」の1行
