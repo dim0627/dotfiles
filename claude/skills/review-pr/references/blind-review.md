@@ -7,7 +7,7 @@
 ## 1. 指摘を出す
 
 - 差分は `git diff origin/<base>...pr/<番号>`（手元の `<base>` ブランチは古いことがあるので origin 側を使う）
-- `review-code` を Skill ツールで呼ぶ。対象の欄は、`review-pr` の SKILL.md の「本体のチェックアウト」に書いた差分と3行
+- `review-code` を Skill ツールで呼ぶ。対象の欄は、`review-pr` の SKILL.md の「本体のチェックアウト」に書いた差分と4行
 - 設計の文書（`docs/plans/` など、未実装の設計を書いた Markdown）だけの PR には `review-code` も `security-review` も流さない。コードの見方で設計を読むと的外れな指摘が出る。本体は仕上げを立てず、判定に「設計の文書だけの PR」と渡す
 - 認証・認可、外部入力、外部 I/O、secrets、依存の追加のどれかに触れていれば、`pr/<番号>` を checkout した worktree の中で `security-review` も呼ぶ。base が main 以外なら、base との差分に無い行の指摘を捨てる
 
