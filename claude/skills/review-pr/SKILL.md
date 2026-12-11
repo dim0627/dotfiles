@@ -87,8 +87,7 @@ git fetch --no-prune origin pull/<番号>/head:refs/remotes/pr/<番号> <base>
 git worktree add --detach "$(git rev-parse --show-toplevel)/.claude/worktrees/review-<番号>" pr/<番号>
 ```
 
-- Skill の args に渡すのは、対象の差分（`git diff origin/<base>...pr/<番号>`）と worktree の場所だけ。PR のタイトル・本文・作者の説明・ブリーフは入れない
-- `review-code` が指摘を返すまで、ブリーフのサブエージェントの結果を開かない
+- Skill の args に渡すのは、対象の差分（`git diff origin/<base>...pr/<番号>`）と worktree の場所だけ。PR のタイトル・本文・作者の説明・ブリーフの結果は入れない。盲検は、`review-code` が立てるレンズと採点のサブエージェントのところで効く
 - 終わったら `git worktree remove` で消す
 
 **完了条件**: 選んだ1つをやり終えたか、止まる理由を報告に書ける。
