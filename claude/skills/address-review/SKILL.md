@@ -77,8 +77,7 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
 
 - PR作者自身のコメント（返信・説明）は指摘から除外
 - `in_reply_to_id` があるコメントはスレッドとしてグループ化
-- スレッド内で作者が返信済み、GitHub 上で resolve 済み、または議論が収束しているものは「対応済み」とする。resolve の状態は REST の comments に無いので、スレッドの一覧で取る:
-REST の表の「行へのコメントのスレッドと resolve の状態」で取る。
+- スレッド内で作者が返信済み、GitHub 上で resolve 済み、または議論が収束しているものは「対応済み」とする。resolve の状態は REST の comments に無いので、REST の表の「行へのコメントのスレッドと resolve の状態」で取る
 - **bot コメントの扱い**:
   - **除外対象**: CI/CD通知（github-actions, circleci）、デプロイ通知（vercel, netlify）、依存関係更新通知（dependabot, renovate）など、actionable でない通知系 bot
   - **対象に含める**: コードレビュー bot（coderabbitai, sonarcloud, codacy, sourcegraph, snyk, deepsource など）。これらはインライン `/comments` API 経由で actionable な指摘を投稿するため、人間レビュアーと同等に扱う
@@ -179,6 +178,6 @@ REST の表の「行へのコメントのスレッドと resolve の状態」で
 
 - コメントの形と、同じ型が既にあるときの扱い（👍 を付ける）は Issue の本文に従う。書く前に Issue のコメントを全部読む
 - dotfiles は公開なので、会社・人・サービス・リポジトリの名前と、コードの中身の引用を書かない。言語と場面だけで一般化する
-- このセッションから dotfiles に書けない（`gh api` が断る）ときは、コメントの文面を報告に入れて終わる
+- このセッションから dotfiles に書けない（`gh api` が断る）ときは、コメントの文面を報告に入れ、手順7の7に戻る
 
 **完了条件**: コードを直した指摘の全部に、1〜4のどれかが付いている。1で足した変更は手順7の `/review-code` を通って push され、2と3は Issue に置いたか報告に入れた。

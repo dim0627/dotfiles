@@ -38,6 +38,9 @@ class FindingCount(unittest.TestCase):
     def test_label_counts_before_the_label(self):
         self.assertEqual(por.finding_count("2 `ask:`, 0 `IMO:`, 1 `nits:`"), ("labels", 3))
 
+    def test_singular_nit(self):
+        self.assertEqual(por.finding_count("Findings: 0 ask, 0 IMO, 1 nit."), ("labels", 1))
+
     def test_findings(self):
         self.assertEqual(por.finding_count("Security review: 4 findings"), ("findings", 4))
 
@@ -47,9 +50,10 @@ class FindingCount(unittest.TestCase):
 
 class GhPages(unittest.TestCase):
     def test_reads_until_a_short_page(self):
-        pages = {1: list(range(100)), 2: [100]}
-        with mock.patch.object(por, "gh", side_effect=lambda a: json.dumps(pages[int(a[1].rsplit("=", 1)[1])])):
+        pages = {"repos/o/r/x?per_page=100&page=1": list(range(100)), "repos/o/r/x?per_page=100&page=2": [100]}
+        with mock.patch.object(por, "gh", side_effect=lambda a: json.dumps(pages[a[1]])) as g:
             self.assertEqual(por.gh_pages("repos/o/r/x"), list(range(101)))
+        self.assertEqual([c[0][0][1] for c in g.call_args_list], list(pages))
 
     def test_stops_on_a_page_of_99(self):
         with mock.patch.object(por, "gh", return_value=json.dumps(list(range(99)))) as g:
@@ -62,7 +66,7 @@ class GhPages(unittest.TestCase):
 
 
 class ReviewChecks(unittest.TestCase):
-    def test_latest_run_per_name_and_status_states(self):
+    def test_latest_run_per_app_and_name_and_status_states(self):
         run, _ = fake_gh({
             "api repos/o/r/pulls/1": {"head": {"sha": "s"}},
             "api repos/o/r/commits/s/check-runs": {"check_runs": [
@@ -79,18 +83,18 @@ class ReviewChecks(unittest.TestCase):
         with mock.patch.object(por, "gh", side_effect=run):
             got = sorted(por.review_checks("o/r", 1))
         self.assertEqual(got, [
-            ("ci", "DONE", "2026-01-01T00:03:00Z"),
-            ("coderabbit", "PENDING", "2026-01-01T00:02:00Z"),
-            ("lint", "DONE", "2026-01-01T00:00:30Z"),
-            ("lint", "SKIPPED", "2026-01-01T00:01:00Z"),
-            ("review", "PENDING", "2026-01-01T00:05:00Z"),
+            ("ci", "DONE", "2026-01-01T00:03:00Z", None),
+            ("coderabbit", "PENDING", "2026-01-01T00:02:00Z", None),
+            ("lint", "DONE", "2026-01-01T00:00:30Z", "other"),
+            ("lint", "SKIPPED", "2026-01-01T00:01:00Z", None),
+            ("review", "PENDING", "2026-01-01T00:05:00Z", None),
         ])
 
 
 class ReviewThreads(unittest.TestCase):
     def test_falls_back_to_graphql_on_404(self):
         run, calls = fake_gh({
-            "api repos/o/r/pulls/1/ccr": por.GhError("gh api repos/o/r/pulls/1/ccr/review_threads: HTTP 404: Not Found"),
+            "api repos/o/r/pulls/1/ccr": por.GhError("gh api ...: HTTP 404: Not Found", "gh: Not Found (HTTP 404)"),
             "api graphql": {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
                 {"isResolved": True, "path": "a.py", "line": 3, "comments": {"nodes": [{"databaseId": 7}]}},
             ]}}}}},
@@ -100,9 +104,9 @@ class ReviewThreads(unittest.TestCase):
         self.assertTrue(calls[1].startswith("api graphql"))
 
     def test_other_errors_are_raised(self):
-        run, _ = fake_gh({"api repos/o/r/pulls/1/ccr": por.GhError("HTTP 502: Bad Gateway")})
+        run, _ = fake_gh({"api repos/o/r/pulls/404/ccr": por.GhError("gh api repos/o/r/pulls/404/ccr/review_threads: HTTP 502", "gh: Bad Gateway (HTTP 502)")})
         with mock.patch.object(por, "gh", side_effect=run), self.assertRaises(por.GhError):
-            por.review_threads("o/r", 1)
+            por.review_threads("o/r", 404)
 
 
 def pr_routes(threads, inline, issue_comments, reviews):
@@ -146,10 +150,15 @@ class OpenItems(unittest.TestCase):
         comments = [{"user": None, "body": "old", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(self.items(issue_comments=comments), [])
 
+    def test_a_reply_on_a_line_does_not_answer_the_pr_comment(self):
+        comments = [{"user": user("rev"), "body": "why?", "created_at": "2026-01-01T00:00:01Z"}]
+        reviews = [{"user": user("me"), "state": "COMMENTED", "body": "", "submitted_at": "2026-01-01T00:00:02Z"}]
+        self.assertEqual(self.items(issue_comments=comments, reviews=reviews), ["comment (rev) why?"])
+
     def test_approval_and_pending_reviews_ask_nothing(self):
         reviews = [
             {"user": user("rev"), "state": "APPROVED", "body": "LGTM", "submitted_at": "2026-01-01T00:00:01Z"},
-            {"user": user("me"), "state": "PENDING", "body": "draft", "submitted_at": None},
+            {"user": user("rev3"), "state": "PENDING", "body": "draft", "submitted_at": "2026-01-01T00:00:01Z"},
             {"user": user("rev2"), "state": "CHANGES_REQUESTED", "body": "please fix", "submitted_at": "2026-01-01T00:00:02Z"},
         ]
         self.assertEqual(self.items(reviews=reviews), ["comment (rev2) please fix"])
@@ -162,7 +171,34 @@ class OpenItems(unittest.TestCase):
         ]
         got = self.items(issue_comments=comments)
         self.assertEqual(len(got), 1)
-        self.assertTrue(got[0].startswith("bot summary (github-actions[bot]) reports 2 finding(s), 0 answered inline"))
+        self.assertTrue(got[0].startswith("bot summary (github-actions[bot]) reports 2 finding(s) in all, 0 answered inline: 1 `ask:`"))
+
+    def test_threads_answered_for_one_kind_do_not_hide_the_other(self):
+        bot = user("github-actions[bot]", bot=True)
+        inline = [{"id": 1, "user": bot, "body": "a"}, {"id": 2, "user": bot, "body": "b"}, {"id": 3, "user": user("me"), "body": "ok"}]
+        threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}, {"resolved": False, "path": "b.py", "line": 2, "comment_ids": [2, 3]}]
+        comments = [
+            {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
+            {"user": bot, "body": "2 `ask:`, 0 `IMO:`, 0 `nits:`", "created_at": "2026-01-01T00:00:02Z"},
+        ]
+        got = self.items(threads=threads, inline=inline, issue_comments=comments)
+        self.assertEqual(len(got), 2)
+
+    def test_newer_zero_summary_replaces_the_older_one(self):
+        bot = user("rabbit[bot]", bot=True)
+        comments = [
+            {"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:01Z"},
+            {"user": bot, "body": "Found 0 findings", "created_at": "2026-01-01T00:00:02Z"},
+        ]
+        self.assertEqual(self.items(issue_comments=comments), [])
+
+    def test_author_comment_after_the_summary_answers_it(self):
+        bot = user("rabbit[bot]", bot=True)
+        comments = [
+            {"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:01Z"},
+            {"user": user("me"), "body": "will not fix: out of scope", "created_at": "2026-01-01T00:00:02Z"},
+        ]
+        self.assertEqual(self.items(issue_comments=comments), [])
 
     def test_bot_summary_counted_against_answered_threads(self):
         bot = user("rabbit[bot]", bot=True)
@@ -194,12 +230,39 @@ class ResolvePr(unittest.TestCase):
         self.assertEqual(g.call_args[0][0], ["api", "repos/o/r/pulls?head=o:feat&state=all"])
 
 
+class WaitForReviewChecks(unittest.TestCase):
+    def test_a_review_app_counts_even_without_review_in_the_name(self):
+        checks = [("CodeRabbit", "PENDING", "2026-01-01T00:00:00Z", "coderabbitai")]
+        with mock.patch.object(por, "review_checks", return_value=checks), mock.patch.object(por, "WAIT_LIMIT_SECONDS", -1), \
+                mock.patch.object(por.time, "sleep"):
+            message, skipped = por.wait_for_review_checks("o/r", 1)
+        self.assertEqual((message, skipped), ("gave up waiting for: CodeRabbit", False))
+
+    def test_skipped_review_checks(self):
+        checks = [("claude-review", "SKIPPED", "2026-01-01T00:00:00Z", None), ("lint", "DONE", "2026-01-01T00:00:00Z", None)]
+        with mock.patch.object(por, "review_checks", return_value=checks):
+            self.assertEqual(por.wait_for_review_checks("o/r", 1), ("review checks skipped, so nothing reviewed the PR: claude-review", True))
+
+
 class Gh(unittest.TestCase):
     def test_error_carries_stderr(self):
         err = por.subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 404: Not Found\n")
         with mock.patch.object(por.subprocess, "run", side_effect=err), self.assertRaises(por.GhError) as e:
             por.gh(["api", "repos/o/r"])
         self.assertIn("HTTP 404: Not Found", str(e.exception))
+
+    def test_timeout_is_cut_to_the_time_left(self):
+        with mock.patch.object(por, "STARTED", por.time.time() - por.DEADLINE_SECONDS + 10), \
+                mock.patch.object(por.subprocess, "run", return_value=mock.Mock(stdout="x")) as r:
+            por.gh(["api", "repos/o/r"])
+        self.assertLessEqual(r.call_args.kwargs["timeout"], 10)
+        self.assertGreater(r.call_args.kwargs["timeout"], 5)
+
+    def test_timeout_becomes_gh_error(self):
+        with mock.patch.object(por.subprocess, "run", side_effect=por.subprocess.TimeoutExpired(["gh"], 1)), \
+                self.assertRaises(por.GhError) as e:
+            por.gh(["api", "repos/o/r"])
+        self.assertIn("timed out", str(e.exception))
 
     def test_refuses_after_the_deadline(self):
         with mock.patch.object(por, "STARTED", 0), mock.patch.object(por.subprocess, "run") as r, self.assertRaises(por.GhError):

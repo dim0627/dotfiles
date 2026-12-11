@@ -12,13 +12,14 @@ Open feedback:
   so some findings live only in the summary, and the author has not commented
   after it
 
---wait first waits (up to WAIT_LIMIT_SECONDS) for every check whose name contains
-"review" to finish, because the review bot comments a minute or two after the PR
-is created. A repo without such a check is not waited on.
+--wait first waits (up to WAIT_LIMIT_SECONDS) for every review check to finish (a
+check whose name contains "review", or one posted by an app in REVIEW_APPS), because
+the review bot comments a minute or two after the PR is created. A repo without such
+a check is not waited on.
 
 --since makes --wait ignore review checks that started before that time. Pass the
-time just before re-requesting a review (adding a label): only the latest run of each check
-name counts, and until the new run registers, the latest is the
+time just before re-requesting a review (adding a label): only the latest run of each app
+and check name counts, and until the new run registers, the latest is the
 previous run's, already finished.
 
 Only `gh api` REST calls are used (and GraphQL for review threads where the cloud
@@ -53,11 +54,15 @@ query($owner: String!, $repo: String!, $number: Int!) {
 DEADLINE_SECONDS = 540
 WAIT_LIMIT_SECONDS = 300
 POLL_SECONDS = 20
+# Review bots whose check name does not say "review".
+REVIEW_APPS = {"coderabbitai"}
 STARTED = time.time()
 
 
 class GhError(Exception):
-    pass
+    def __init__(self, message, stderr=""):
+        super().__init__(message)
+        self.stderr = stderr
 
 
 def gh(args):
@@ -67,7 +72,7 @@ def gh(args):
     try:
         return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=min(60, left), check=True).stdout
     except subprocess.CalledProcessError as e:
-        raise GhError(f"gh {' '.join(args[:2])}: {e.stderr.strip()}") from e
+        raise GhError(f"gh {' '.join(args[:2])}: {e.stderr.strip()}", e.stderr) from e
     except subprocess.TimeoutExpired as e:
         raise GhError(f"gh {' '.join(args[:2])}: timed out") from e
 
@@ -97,7 +102,7 @@ def login(user):
 
 LABEL_COUNTS = [
     r"ask:?\s*(\d+)\D+IMO:?\s*(\d+)\D+nits:?\s*(\d+)",  # "ask: 1, IMO: 2, nits: 0"
-    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nits",  # "1 `ask:`, 2 `IMO:`, 0 `nits:`" / "(1 ask, 2 IMO, 0 nits"
+    r"(\d+)\s*`?ask:?`?\W+(\d+)\s*`?IMO:?`?\W+(\d+)\s*`?nit",  # also "0 ask, 0 IMO, 1 nit."  # "1 `ask:`, 2 `IMO:`, 0 `nits:`" / "(1 ask, 2 IMO, 0 nits"
 ]
 
 
@@ -141,7 +146,7 @@ def resolve_pr(pr, repo):
 
 
 def review_checks(repo, number):
-    """The latest run of each check and commit status on the head, as (name, state, started_at)."""
+    """The latest run of each check and commit status on the head, as (name, state, started_at, app)."""
     head = json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))["head"]["sha"]
     latest = {}
     for c in gh_pages(f"repos/{repo}/commits/{head}/check-runs"):
@@ -150,10 +155,10 @@ def review_checks(repo, number):
         key = ((c.get("app") or {}).get("slug"), c["name"])
         prev = latest.get(key)
         if not prev or (c.get("started_at") or "") > (prev[2] or ""):
-            latest[key] = (c["name"], state, c.get("started_at"))
+            latest[key] = (c["name"], state, c.get("started_at"), key[0])
     # The combined status already holds only the latest status of each context.
     for s in json.loads(gh(["api", f"repos/{repo}/commits/{head}/status?per_page=100"]))["statuses"]:
-        latest.setdefault(("status", s["context"]), (s["context"], "PENDING" if s["state"] == "pending" else "DONE", s.get("created_at")))
+        latest.setdefault(("status", s["context"]), (s["context"], "PENDING" if s["state"] == "pending" else "DONE", s.get("created_at"), None))
     return list(latest.values())
 
 
@@ -162,7 +167,7 @@ def wait_for_review_checks(repo, number, since=None):
     started = time.time()
     deadline = started + WAIT_LIMIT_SECONDS
     while True:
-        review = [c for c in review_checks(repo, number) if "review" in c[0].lower()]
+        review = [c for c in review_checks(repo, number) if "review" in c[0].lower() or c[3] in REVIEW_APPS]
         if since:
             # A queued check has no start time yet; it counts once it starts.
             review = [c for c in review if c[2] and parse_time(c[2]) >= since]
@@ -187,7 +192,7 @@ def review_threads(repo, number):
         return [(t["resolved"], t["path"], t["line"], t["comment_ids"]) for t in json.loads(gh(["api", f"repos/{repo}/pulls/{number}/ccr/review_threads"]))]
     except GhError as e:
         # Only the cloud proxy serves ccr/; elsewhere it is a 404 and GraphQL works.
-        if "404" not in str(e) and "Not Found" not in str(e):
+        if "HTTP 404" not in e.stderr:
             raise
         owner, name = repo.split("/")
         data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"]))
@@ -221,7 +226,8 @@ def open_items(repo, number):
         if r.get("state") not in ("APPROVED", "PENDING")
     ]
     conversation.sort(key=lambda c: c["at"])
-    author_times = [c["at"] for c in conversation if c["login"] == author]
+    # A reply on a line also leaves an empty COMMENTED review; it answers nothing on the PR itself.
+    author_times = [c["at"] for c in conversation if c["login"] == author and c["body"].strip()]
 
     latest_bot_summary = {}
     for c in conversation:
@@ -235,13 +241,17 @@ def open_items(repo, number):
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
 
+    # Answered threads are counted per bot, not per kind, so compare them with the bot's total.
+    totals = {}
     for (bot, _), (count, c) in latest_bot_summary.items():
         replied = any(t > c["at"] for t in author_times)
-        if count > answered_threads_by.get(bot, 0) and not replied:
-            items.append(
-                f"bot summary ({bot}) reports {count} finding(s), "
-                f"{answered_threads_by.get(bot, 0)} answered inline: {short(c['body'])}"
-            )
+        total, summaries = totals.get(bot, (0, []))
+        totals[bot] = (total + count, summaries if replied or not count else summaries + [c])
+    for bot, (total, unreplied) in totals.items():
+        answered = answered_threads_by.get(bot, 0)
+        for c in unreplied:
+            if total > answered:
+                items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
     return pull["html_url"], items
 
 
