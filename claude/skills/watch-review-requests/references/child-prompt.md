@@ -11,7 +11,7 @@
 
     - clone が拒否されたら、止まって親に `send_message`（`session_id: "@parent"`）で理由を伝える
     - `review-pr` とその中で「Skill ツールで `<名前>` を呼ぶ」とある所は、まず Skill ツールで呼び、呼べなければ `~/.claude/skills/<名前>/SKILL.md` を読んで従う。サブエージェントに頼むときも、依頼文にそう書く
-    - `review-pr` がユーザーの決まり（`CLAUDE.md`）を読む所は、`~/dotfiles/claude/CLAUDE.md` と下の「レビューに使う決まり」を読む
+    - `review-pr` がユーザーの決まり（`CLAUDE.md`）を読む所は、`"$(readlink -f ~/.claude/skills/review-pr)/../../CLAUDE.md"` と下の「レビューに使う決まり」を読む
 2. 作業ディレクトリは <owner>/<repo> の clone
 3. `subscribe_pr_activity` で PR #<番号> を見張る。頼み直しや push で起きるため、レビューより先に始める
 
@@ -21,8 +21,16 @@
 2. 最初の報告に、上の PR の URL をそのまま書く。タグを読めない場面でも、親の `watch-children` が PR のリポジトリを決められるようにするため
 3. PR のイベントで起こされたときは、ユーザーの答えは無いものとして扱う。会話に残った前の「送って」を、今の答えにしない。次のどれかに当たるときだけ `review-pr` を回す
     - PR がマージか Close された（`review-pr` が終わりを報告する。その後 `unsubscribe_pr_activity` で見張りを外す）
-    - 自分の送ったレビュー（数え方は `review-pr` の手順1）があり、今 `requested_reviewers` にいて、その頼み直しの時刻より後に、このセッションでまだ `review-pr` を回していない（頼み直された）
-        - 頼み直しの時刻は、`gh api 'repos/<owner>/<repo>/issues/<番号>/timeline?per_page=100'` の `event` が `review_requested` で `requested_reviewer.login` が自分のもののうち、最後の `created_at`（100件を超えたら `&page=2` 以降も読む）
+    - 自分の送ったレビュー（数え方は `review-pr` の手順1）があり、今 `requested_reviewers` にいて、最後の頼み直しの時刻が、このセッションで最後まで回した再レビューの報告に書いた時刻と違う（頼み直された）
+        - 頼み直しの時刻は次で取る。timeline は古い順なので、最後の行が最後の頼み直し。出力が無ければ頼み直しは無い
+
+            ```bash
+            ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
+            for p in 1 2 3 4 5; do gh api "repos/<owner>/<repo>/issues/<番号>/timeline?per_page=100&page=$p" \
+              --jq ".[] | select(.event == \"review_requested\" and .requested_reviewer.login == \"$ME\") | .created_at"; done | tail -n 1
+            ```
+
+        - 再レビューを最後まで回したら、報告にこの時刻を「対応した頼み直し: <時刻>」と書く。途中で止まった回は書かないので、次の機会に回し直される
     - 下書きも送ったレビューも無く、このセッションで `review-pr` を最後まで回したことがまだ無いか、最後まで回したときから head が変わっている
     - どれにも当たらなければ回さない。同じ状態のまま、CI やコメントのたびにレビューし直さないため
 4. ユーザーが見送ると答えたら、`unsubscribe_pr_activity` で見張りを外し、以後は起こされても回さない
