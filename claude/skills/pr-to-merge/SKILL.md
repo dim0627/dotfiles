@@ -11,37 +11,39 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 - 入力: PR の番号か URL。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
 - 出口: PR がマージされた状態。または、誰かの番で止まって報告した状態
 - 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない（下の、自分の書き込みの id を照らす判定だけは例外）。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
+- `gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr`・`gh run`・GraphQL を断る。下のコマンドの REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）
 - PR の購読（`subscribe_pr_activity`）の通知で起こされたら、通知を起きるきっかけとしてだけ使い、手順1から回す
     - 通知の種類で回すものを選ばない。PR が閉じられた・ほかの人が push した、のような想定していない通知を捨てて止まらないため
     - 手順1に入らずに何もせず終わるのは、次の2つだけ。ほかの通知（自分が出したレビュー依頼の通知も）は回り直してよく、同じ報告が重なるのは許す
-        - CI の通知（`check_run`・`check_suite`）で、`head_sha` が `gh pr view <番号> --json headRefOid` で今引いた head と違う。push の前の head の CI が、止められて失敗になったものなど。人のレビューやコメントは、古い head に付いたものでも回す
+        - CI の通知（`check_run`・`check_suite`）で、`head_sha` が 今引いた PR の `head.sha` と違う。push の前の head の CI が、止められて失敗になったものなど。人のレビューやコメントは、古い head に付いたものでも回す
         - 通知のコメントの数値の `id` が、この会話の中で自分の書き込み（返信・コメント）が返した数値の `id` と同じ。書き込みは `gh api ... --jq .id` で送って id を控える。送り主の login では見分けない。ユーザー本人やほかのセッションも同じ login で書くため
 
 ## 1. 状態を読む
 
-```bash
-gh pr view <番号> --json number,url,state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,title,body
-gh pr checks <番号>
-python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
-```
+- PR: `gh api repos/{owner}/{repo}/pulls/<番号>`（`state`・`merged`・`draft`・`mergeable`・`mergeable_state`・`head.sha`・`head.ref`・`base.ref`・`title`・`body`）
+- CI: REST の表の「CI を読む」で、`head.sha` の check-run と commit status
+- 指摘: `python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo}`
 
-- `state` が MERGED か CLOSED なら、そう報告して終わる
+- `merged` が true か `state` が `closed` なら、そう報告して終わる
 - クラウドのセッションで動いているなら、セッションのタイトルを `PR #<番号> <日本語の一言>` に付け直す（例 `PR #123 招待の期限切れ`）。一言は PR のタイトルから作る。セッションの一覧で、何の作業か思い出せるようにするため
     - `mcp__claude-code-remote__get_session` を引数なしで呼んで自分の session id とタイトルを取り、`mcp__claude-code-remote__set_session_title` で付ける
     - タイトルがもうこの PR の番号でこの形なら付け直さない（別の番号の `PR #` なら付け直す）。ツールが無い環境（手元の CLI）と、1つのセッションでほかの作業も回しているとき（複数の PR を順に回す親など）は飛ばす
-- 直すことになったら、その前に PR のブランチを手元で最新にする（`gh pr checkout <番号>` → `git pull`）
+- 直すことになったら、その前に PR のブランチを手元で最新にする（`git fetch origin <head.ref>` → `git checkout <head.ref>` → `git merge --ff-only FETCH_HEAD`）
 
-**完了条件**: CI・コンフリクト（`mergeable`・`mergeStateStatus`）・返信していない指摘・Approve・順番の縛り（手順3の条件5）の5つそれぞれについて、今の値が分かっている。
+**完了条件**: CI・コンフリクト（`mergeable`・`mergeable_state`）・返信していない指摘・Approve・順番の縛り（手順3の条件5）の5つそれぞれについて、今の値が分かっている。
 
 ## 2. 片づける
 
 上から順に、当てはまるものを1つ片づけてから手順1に戻る。push で CI とボットのレビューが走り直し、状態が変わるため。
 
-1. CI が走っている → `gh pr checks <番号> --watch` で終わりまで待つ
-2. CI が赤い → 失敗したジョブのログ（`gh run view <run id> --log-failed`）を読み、差分のせいか CI の不調かを切り分ける
+1. CI が走っている → REST の表の「CI を待つ」で待ち、起こされたら手順1から回す
+    - 購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
+    - check-run も commit status も0件のときの扱いは、REST の表の「CI を読む」に従う
+2. CI が赤い → 失敗したジョブのログ（REST の表の「失敗したジョブのログ」）を読み、差分のせいか CI の不調かを切り分ける
     - 差分のせいなら、直して push する
-    - CI の不調なら、`gh run view <run id> --json attempt` を見る。`attempt` が 1 なら失敗したジョブを流し直し（`gh run rerun <run id> --failed`）、2 以上なら流し直さずに報告して止まる。起動をまたいでも、流し直しを1回に抑えるため
-3. コンフリクトがある、または `mergeStateStatus` が `BEHIND` → base のブランチを取り込み（merge。rebase と force push はしない）、解いて push する。どちらかの側の振る舞いを変えないと解けないなら、解かずに報告して止まる
+    - CI の不調なら、その run の `run_attempt` を見る。1 なら失敗したジョブを流し直し、2 以上なら流し直さずに報告して止まる。起動をまたいでも、流し直しを1回に抑えるため
+3. コンフリクトがある、または `mergeable_state` が `behind` → base のブランチを取り込み（`git fetch origin <base.ref>` → `git merge FETCH_HEAD`。rebase と force push はしない）、解いて push する。どちらかの側の振る舞いを変えないと解けないなら、解かずに報告して止まる
+    - base が最新であることを必須にしているリポジトリでは、待つ間に base が進むたびに `behind` に戻る。その都度ここで取り込む
 4. 返信していない指摘がある → `address-review` の手順1〜7で、指摘を分類して直す
     - 手順7の「対応を実行するか」「コミット・プッシュするか」の確認はしない。このスキルの起動を、直して push することの承認とみなす
     - 直しが設計の変更を含む（外から見える振る舞いが変わる・2通り以上に直せて結果が変わる）ときは、直さずに報告して止まる。設計を決めるのはこのスキルの仕事ではない
@@ -55,23 +57,28 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号>
 
 次の5つが全部そろったときだけ、マージに進む。1つでも欠けたら、欠けたものを報告して止まる。
 
-1. CI のチェックが全部、`gh pr checks <番号> --json name,bucket` の `bucket` で `pass` か `skipping`
-2. コンフリクトが無く、`mergeStateStatus` が `CLEAN` か `HAS_HOOKS`。`mergeable` が `UNKNOWN`（push の直後で GitHub が計算中）なら、30秒おいて1回だけ読み直す。`BLOCKED`・`UNSTABLE`・`DIRTY` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
-3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`pr-open-reviews.py <番号> --wait` が終了コード 0。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
+1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
+2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
+3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
-    - `gh api --paginate repos/{owner}/{repo}/pulls/<番号>/reviews --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で読む
+    - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
-    - Approve は、判定が `APPROVED` で、`commit_id` が `headRefOid` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
-    - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <baseRefName> <Approve の commit_id> <headRefOid>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
+    - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
+    - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
     - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
         - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
-        - いなければ、依頼するかをユーザーに聞く。依頼すると相手に通知が飛ぶため
+        - いなければ、依頼するかをユーザーに聞く。依頼すると相手に通知が飛ぶため。その人の指摘をこの起動で直したなら、`address-review` の手順8で頼み直しているので聞かない
         - GO が出たら `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
-そろったら、5つの結果を並べて見せ、ユーザーの GO を待ってからマージする。マージの方法（squash など）はリポジトリの決まり（AGENTS.md・CLAUDE.md）に従い、決まりが無ければ聞く。`gh pr merge` が失敗したら、出たエラーを添えて報告して止まる。
+そろったら、マージする。
+
+- リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md、または依頼文に貼られたその決まり）が聞かずにマージしてよいとしていれば、決まりに書かれた除外に当たらないのを確かめて、そのままマージする。決まりが無いか、依頼文に「マージしてよい」とだけあって除外の条件が分からなければ、5つの結果を並べて見せ、ユーザーの GO を待つ
+- マージの方法（squash など）は決まりに従い、無ければ聞く
+- マージは REST の表の「マージする」で、`sha` を付けて直接する（自動マージを使わない理由も表にある）
+- マージが断られたら、出たエラーを添えて報告して止まる。`sha` が違うと断られたら、読んだ後に push があったので手順1から回す
 
 ## 4. 報告
 

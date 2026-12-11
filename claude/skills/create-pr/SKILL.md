@@ -2,10 +2,12 @@
 name: create-pr
 description: 現在のブランチからプルリクエストを作成する。ユーザーが/create-prと打ったときだけでなく、PRを作成する場面では常にこのスキルを使うこと（gh pr create の直接実行は禁止 — --body 指定はリポジトリのPRテンプレートを黙って上書きするため。テンプレート踏襲・ブランチ確認等の手順を内包）
 user-invocable: true
-allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash(gh pr create*), Bash(git log *), Bash(git diff *), Bash(git add *), Bash(git commit *), Bash(git merge-base *), Bash(gh pr edit *), Bash(gh label list*), Bash(gh label create *), Bash(gh repo view*), Bash(gh api user*)
+allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash(gh pr create*), Bash(git log *), Bash(git diff *), Bash(git add *), Bash(git commit *), Bash(git merge-base *), Bash(gh pr edit *), Bash(gh label list*), Bash(gh label create *), Bash(gh repo view*), Bash(gh api *)
 ---
 
 現在のブランチの変更内容を分析し、PRを作成する。
+
+クラウドのセッションは `gh api` の REST しか通さない。このスキルの `gh pr`・`gh label`・`gh repo` は、`~/.claude/skills/create-pr/references/cloud-rest.md` の REST の形で打つ。
 
 ## 現在の状態
 
@@ -92,7 +94,7 @@ gh pr edit <番号> --add-label needs-manual-check
 python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> --wait
 ```
 
-レビューのチェックが終わるまで（最長6分）待ち、作者がまだ対応していない指摘を出す（何を数えるかはスクリプト冒頭のコメント）。待つので、Bash の timeout は 600000 にする。ボットへの返信は、直さないものも含めてそのまま投稿する（返信の無いスレッドは残りに数えられる）。人への返信は下書きを見せて止める。
+レビューのチェックが終わるまで（最長5分）待ち、作者がまだ対応していない指摘を出す（何を数えるかはスクリプト冒頭のコメント）。待つので、Bash の timeout は 600000 にする。ボットへの返信は、直さないものも含めてそのまま投稿する（返信の無いスレッドは残りに数えられる）。人への返信は下書きを見せて止める。
 
 結果は、1行目を見てから終了コードで決める（`gave up` の行は終了コード 0・1・2 と一緒に出る）:
 
@@ -100,8 +102,8 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> --wait
 - 1行目がそれ以外の `gave up waiting` → ボットのレビューが上限までに終わっていない。指摘の一覧が出ていても応えずに、同じ引数（`--since` を付けていたら同じ時刻）で1回だけ待ち直す。また同じなら報告して止まる
 - 終了コード 0 → 残りは無い。1行目が `no review check` なら、このリポジトリにはレビューのボットがいない
 - 終了コード 1 → 残りがある。1件ずつ直すか返信してから、もう一度流して 0 件を確かめる。直して push したなら、下の「頼み直して待つ」に従う
-- 終了コード 3 → レビューのチェックが全部 skipped で、ボットはこの PR を見ていない。「指摘0件」と報告しない。レビューを頼む方法がリポジトリにあれば（ラベル等）それで頼み、下の形で待ち直す。頼む方法が無いか、頼み直してもまた 3 なら、`--wait` を付けずに流してその終了コードで決め、「ボットのレビューは走らなかった」と PR 本文と報告に書く
-- 終了コード 2 → stderr を読む。引数の誤りなら直して流す。`lookup failed` なら1回だけ流し直し、また 2 なら報告して止まる
+- 終了コード 3 → レビューのチェックが全部 skipped か neutral（CodeRabbit の rate limit など）で、ボットはこの PR を見ていない。「指摘0件」と報告しない。レビューを頼む方法がリポジトリにあれば（ラベル等）それで頼み、下の形で待ち直す。頼む方法が無いか、頼み直してもまた 3 なら、`--wait` を付けずに流してその終了コードで決め、「ボットのレビューは走らなかった」と PR 本文と報告に書く
+- 終了コード 2 → stderr を読む。引数の誤りなら直して流す。`out of time` が入っていれば、待ちを使い切っているので流し直さずに報告して止まる。それ以外の `lookup failed` なら1回だけ流し直し、また 2 なら報告して止まる
 
 頼み直して待つとき（ラベルを付け直す・直して push した後）は、頼む直前の時刻を `--since` に渡す。`--since` が無いと、新しい実行が登録されるまでの間、前の実行の終わったチェックを読んで「終わった」と返す。次の3行は1回の Bash の呼び出しで流す（変数は次の呼び出しに残らない）。時刻を `echo` で出しておくのは、待ち直すときに同じ時刻を書くため。
 
