@@ -1,6 +1,6 @@
 ---
 name: triage-sentry
-description: 現在のリポジトリに紐づくSentryの未解決issueを取得し、根本原因ごとに束ねてコードと突き合わせ、対応要否を根拠つきで判定する
+description: Sentry の未解決 issue をトリアージする。現在のリポジトリに紐づく issue を根本原因ごとに束ね、コードと突き合わせて対応要否を根拠つきで判定する
 user-invocable: true
 allowed-tools: mcp__sentry__*, Bash(grep*), Bash(git remote*), Bash(git log*), Read, Grep, Glob, AskUserQuestion
 ---
@@ -63,7 +63,7 @@ git remote get-url origin
 
 ### 2. 本番環境の名前を特定する
 
-**`environment:production` を決め打ちしてはいけない。** ホスティング環境やデプロイ設定によって値が変わる。実測で確認された例:
+**環境名は、Sentry に実際に届いている値から選ぶ。** `environment:production` とは限らず、ホスティング環境やデプロイ設定によって値が変わる。実測で確認された例:
 
 - `production`（標準）
 - `vercel-production` / `vercel-preview`（Vercel の Sentry 連携が自動で付ける）
@@ -121,6 +121,8 @@ search_issues(
 - `sort='freq'` にする。発生数順が実害に一番近い
 - 0 件だった場合、**手順 2 の環境名が間違っている可能性をまず疑う**。`environment` フィルタを外して再取得し、本当に 0 件かを確認してから「異常なし」と報告する
 
+**完了条件**: 解決した全プロジェクトの issue を取得し、0 件だったプロジェクトは `environment` を外した再取得で確かめてあること。
+
 ### 4. 根本原因ごとのクラスタリング（このスキルの核）
 
 **Sentry は culprit（エンドポイント / トランザクション）単位でグルーピングするため、1 つの根本原因が何個もの issue に分裂する。** 実例として、DB 接続エラー 1 件が `POST /events` `POST /chat` `GET /me/usage` … と 10 個以上の別 issue になっていたことがある。件数を数える前に必ず束ね直す。
@@ -163,6 +165,8 @@ search_issues(
 ```
 
 `--ask` が指定された場合は、この較正結果を自動採用せず `AskUserQuestion` で軸の確認を取ってから判定に進む。
+
+**完了条件**: 表の 6 軸それぞれが有効か無効かに決まり、無効の軸には理由が付いていること。
 
 ### 6. 判定
 
@@ -219,7 +223,7 @@ search_issues(
 
 ### 8. 報告
 
-クラスタ単位で、優先度順に報告する。冒頭に手順 5 の較正結果を必ず置く。
+クラスタ単位で、優先度順に報告する。
 
 ```
 較正: <org>/<project> ・環境 <env> ・期間 30d

@@ -1,6 +1,6 @@
 ---
 name: update-ticket
-description: コードベースの現状をもとに、GitHub Issue / Linear / Notion のチケットを最新状態に更新する
+description: チケット（GitHub Issue / Linear / Notion）を、コードベースの現状に合わせて最新状態に更新する
 user-invocable: true
 allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh api repos*), Read, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
 ---
@@ -9,10 +9,7 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(
 
 ## 引数
 
-- **URL or チケット番号**（必須）: 更新対象のチケット
-  - GitHub: `https://github.com/owner/repo/issues/123` / `owner/repo#123` / `#123` / `123`
-  - Linear: `XXX-123` 形式のチケットID / `linear.app` URL
-  - Notion: `https://www.notion.so/...` / 32桁hex / ハイフン付きUUID
+- **URL or チケット番号**（必須）: 更新対象のチケット。受け付ける形は手順1の表の「判別パターン」
 
 ## 手順
 
@@ -43,19 +40,19 @@ gh pr view <番号> --json title,state,files,commits
 gh pr list --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
 
-GitHub Issueがバックエンドの場合は、Issue本文や `closingIssuesReferences` から関連PRを辿るのが簡単:
+GitHub Issueがバックエンドの場合は、Issue本文や `closedByPullRequestsReferences` から関連PRを辿るのが簡単:
 
 ```bash
 gh issue view <番号> --json closedByPullRequestsReferences,title,body
 ```
-
-PR が見つかれば、変更ファイル一覧から効率的に現状を把握できる。
 
 #### 2.2 関連ファイルの確認
 
 チケットに記載されたタスク・TODO・仕様に関連するファイルを Read/Grep で確認する。
 関連ファイルの特定はチケット内容から判断する（ファイル名、機能名、コンポーネント名等）。
 PR の変更ファイル一覧がある場合はそれも参照する。
+
+完了条件: チケットに書かれた項目ごとに、現状の根拠にするファイルか PR が決まっていること。
 
 ### 3. 乖離の特定
 
@@ -67,6 +64,8 @@ PR の変更ファイル一覧がある場合はそれも参照する。
 - **未着手**: チケットに書かれていてまだ未実装の項目
 
 突き合わせるのは、ユーザーの担当範囲の項目だけ。他チームや別のリポジトリが担当する項目（例: サーバーの担当ならアプリの項目）は読みに行かずそのまま残し、更新案に「担当外なので未確認」と1行添える。
+
+完了条件: 担当範囲の全項目が、上の4分類のどれかに入っていること。
 
 ### 4. 更新案の提示
 
@@ -96,6 +95,8 @@ PR の変更ファイル一覧がある場合はそれも参照する。
 
 該当がないセクションは省略する。
 
+提示したら、書き込む前にユーザーの承認を待つ。
+
 ### 5. ユーザー承認後の反映
 
 ユーザーが承認したら、バックエンドごとの書き戻しコマンドでチケットを更新する。
@@ -107,15 +108,9 @@ PR の変更ファイル一覧がある場合はそれも参照する。
 | Notion | `mcp__claude_ai_Notion__notion-update-page` | ページIDを指定して本文を更新 |
 
 更新時の注意:
-- 既存の構造・フォーマットを維持する
+- 既存の構造・フォーマットを維持し、変更箇所だけを更新する
 - バックエンドごとのレンダリング差:
   - GitHub: GitHub Flavored Markdown。テーブルも安定して使える
   - Linear / Notion: テーブル記法はレンダリング互換性が低いため、箇条書き・見出し・太字を優先する
 - フラットな構造を保つ
-- 変更箇所のみ更新し、関係ない部分は触らない
-
-## 注意事項
-
-- 更新は必ずユーザー承認後に実行する。勝手に書き込まない
-- チケットの既存フォーマット・構造を壊さない
 - ステータス変更（Open→Closed/Done等）はユーザーに確認してから行う
