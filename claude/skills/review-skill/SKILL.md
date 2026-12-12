@@ -1,6 +1,6 @@
 ---
 name: review-skill
-description: エージェントが読む文書（スキルの SKILL.md・references、CLAUDE.md、AGENTS.md）の変更をレビューする。書き方・古い参照・場面ごとの動きを見て、変更が作った穴だけを直す。これらを作成・編集した後と、その PR のレビュー時に使う。
+description: エージェントが読む文書（スキルの SKILL.md・references、CLAUDE.md、AGENTS.md）の変更をレビューし、変更が作った穴だけを直す。これらを作成・編集した後と、その PR のレビュー時に使う。
 user-invocable: true
 ---
 
@@ -59,3 +59,5 @@ user-invocable: true
 - 直したもの（何をどう変えたか、1件1文）
 - Issue に回したもの（Issue の URL）
 - 場面ごとの結果（場面1文と、期待どおりだったか）
+
+**完了条件**: 上の3つが報告に入っている。

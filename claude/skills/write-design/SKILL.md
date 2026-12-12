@@ -1,6 +1,6 @@
 ---
 name: write-design
-description: plan（技術設計）を Markdown で書く。spec を入力に、外から見える決定を実装者が推測せずに済むまで決めきり、選ばなかった案と未決事項を残す。「plan 書いて」「設計ドキュメント書いて」で起動。
+description: plan（技術設計）を Markdown で書く。spec を入力に、外から見える決定を実装者が推測せずに済むまで決めきる。「plan 書いて」「設計ドキュメント書いて」で起動。
 user-invocable: true
 ---
 
@@ -92,6 +92,8 @@ Claude Code の plan mode が出す作業手順のメモとは別物。あちら
 - **Verification**: 何が確かめられたら完成か。spec の受け入れ条件ごとに確かめ方を書く。型チェックや lint を流すだけでは確かめたことにならない。可能なら、実装を壊したら落ちるテストを示す
 - **Open questions**: まだ決めていないこと。本文の未決（TODO・TBD など）は全部ここに集める。各項目に推奨案を添える
 
+**完了条件**: 6つの節がすべてあり、該当しない項目には「なし」と書いてある。
+
 ## 4. 任意の節
 
 必要なときだけ足す。
@@ -116,3 +118,5 @@ plan のパスと、Open questions の一覧をユーザーに返す。Open ques
 次は `review-design` にこの plan を渡す。`implement-to-pr` は、`review-design` を通った設計だけを受け取る。
 
 plan は出荷まで更新し、出荷後は書き換えない。書いた時点の判断の記録として残す。現行のルールは plan ではなく、コードとプロジェクトの規約ドキュメントに置く。
+
+**完了条件**: plan のパスと Open questions の一覧をユーザーに返した。
