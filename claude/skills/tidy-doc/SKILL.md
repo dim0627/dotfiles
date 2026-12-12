@@ -78,4 +78,4 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | Notion ページ | `mcp__claude_ai_Notion__notion-update-page` |
 | Markdown ファイル | `Edit` |
 
-完了条件: 承認された項目がすべて反映されていること。
+完了条件: 反映後の文書を読み直し、承認された項目がすべて反映され、承認されていない項目は元のままだと確かめたこと。
