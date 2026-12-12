@@ -1,6 +1,6 @@
 ---
 name: guide-pr
-description: 大きい自分のPRの本文の先頭に、レビュアー向けの読み方ガイドを置く。コミットを「流し読みでよい」「じっくり読む」「飛ばす」に分け、各コミットへのリンクを付ける。「レビュアー向けの注釈を本文に」「読み方ガイド付けて」で起動。
+description: 大きい自分のPRの本文の先頭に、どのコミットをどう読めばよいかを示すレビュアー向けのガイドを置く。「レビュアー向けの注釈を本文に」「読み方ガイド付けて」で起動。
 user-invocable: true
 allowed-tools: Bash(gh pr view*), Bash(gh pr edit*), Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git fetch*), Read, Write
 ---

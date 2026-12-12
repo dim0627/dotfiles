@@ -150,4 +150,6 @@ gh pr checks <PR>
 - `file:line` は PR head のコミットに固定した GitHub リンクにする（`<repo URL>/blob/<headRefOid>/<path>#L<line>`）。ブランチ名で張ると、後の push で行がずれる
 - 推測は出典つきの記述と見た目で区別する（`<span class="guess">推測</span>` を付ける）
 
+**完了条件**: Artifact の公開の結果にリンクが返っている。
+
 会話には、Artifact のリンク、要旨の全文、聞くことの件数を返す。
