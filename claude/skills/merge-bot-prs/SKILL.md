@@ -5,26 +5,7 @@ user-invocable: true
 allowed-tools: Bash(gh repo view*), Bash(gh pr list*), Bash(gh pr view*), Bash(gh pr merge*), Bash(gh pr update-branch*), Bash(gh pr comment*), Bash(gh api repos*), Bash(gh api user*), Read, Grep, AskUserQuestion
 ---
 
-現在のリポジトリで dependabot / renovate などのbotが出した依存更新PRを一括処理する。攻めの路線（minor までは自動マージ、major と breaking 記載ありのみ判断）で、判定 → 一括承認 → 自動マージ → 残りはエスカレーション、の流れを 1 コマンドにまとめる。
-
-## 前提
-
-- 現在ディレクトリが Git リポジトリで、GitHub リモートが存在する
-- `gh` CLI が認証済み
-- 対象は botアカウント（`dependabot[bot]` / `renovate[bot]`）が author の Open PR のみ
-
-## 判定ロジック（攻めの路線）
-
-| 条件 | 判定 |
-|------|------|
-| `lockfile-only` 相当 (Renovate の Lock File Maintenance 等) | 🟢 自動マージ |
-| `patch` バージョン更新 | 🟢 自動マージ |
-| `minor` 更新 かつ PR body に breaking 記載なし | 🟢 自動マージ |
-| `minor` 更新 かつ breaking 記載あり | 🟡 自己判断 |
-| `major` 更新 | 🟡 自己判断 |
-| CI 失敗 / コンフリクト / mergeable=UNKNOWN | 🔴 エスカレーション |
-
-自己判断（🟡）では PR 内容を読んだ上で **「マージ推奨」または「エスカレーション推奨」** を判定する。最終的な実行はユーザーの一括承認後に行う。
+現在のリポジトリだけを対象に（複数リポ横断はしない）、dependabot / renovate などのbotが出した依存更新PRを一括処理する。攻めの路線（minor までは自動マージ、major と breaking 記載ありのみ判断）で、判定 → 一括承認 → 自動マージ → 残りはエスカレーション、の流れを 1 コマンドにまとめる。判定の表は手順3.5にある。
 
 ## 引数
 
@@ -95,7 +76,7 @@ PR body 内に以下のいずれかが含まれているかチェック:
 
 #### 3.3b changelog × リポジトリ cross-check
 
-release notes は「メンテナの主張」であり、breaking 記載スキャン（3.3）はそれを読むだけ。挙動変更が **breaking 表記なしの「fix」として出荷される**ケースはすべて素通しになる（実例: react-hook-form v7.55.0 は fix ラベルで「resolver 使用時に disabled フィールドの値が submit データから消える」変更を出荷し、breaking マーカーは一切なかった）。このクラスは patch / minor（🟢 候補）で入ってくるため、**トリガーは changelog の内容であって semver レベルや 3.5 の判定色ではない**。
+release notes は「メンテナの主張」であり、breaking 記載スキャン（3.3）はそれを読むだけ。挙動変更が **breaking 表記なしの「fix」として出荷される**ケースはすべて素通しになる（実例: react-hook-form v7.55.0 は fix ラベルで「resolver 使用時に disabled フィールドの値が submit データから消える」変更を出荷し、breaking マーカーは一切なかった）。このクラスは patch / minor（🟢 候補）で入ってくるため、**トリガーは changelog の内容であって semver レベルや 3.5 の判定色ではない**。全パッケージが対象で、届く範囲（prod / dev）によって変わるのは調査手法と報告先だけ。
 
 各 PR の body 内 release notes / changelog から **挙動変更を記述している行**（純粋な docs / 内部リファクタ / upstream CI の行はスキップ）を拾い、リポジトリと突き合わせてから判定を確定する。
 
@@ -136,7 +117,9 @@ release notes は「メンテナの主張」であり、breaking 記載スキャ
 
 3.3b の cross-check で出荷挙動への影響が見つかった場合は、この表の結果にかかわらず 🟢 を 🟡 に降格するか、🟢 のまま手動確認項目を添える。
 
-🟡 自己判断の PR については、PR body の release notes を読んだ上で、影響範囲（dev 依存か / 主要ロジックに触れるか / breaking の中身）を踏まえて **「マージ推奨」または「エスカレーション推奨」** をその場で判断し、理由も添える。
+🟡 自己判断の PR については、PR body の release notes を読んだ上で（3.3 の breaking 検出は完璧ではないため、必ず文脈まで読む）、影響範囲（dev 依存か / 主要ロジックに触れるか / breaking の中身）を踏まえて **「マージ推奨」または「エスカレーション推奨」** をその場で判断し、理由も添える。
+
+**完了条件**: 全 PR に 🟢 / 🟡 / 🔴 のどれかと理由が付き、🟡 には「マージ推奨」か「エスカレーション推奨」が付いている。3.3b で深掘りを聞いた変更には、ユーザーの答えが出ている。
 
 ### 4. 判定結果の一覧表示
 
@@ -174,7 +157,9 @@ release notes は「メンテナの主張」であり、breaking 記載スキャ
   - **修正してから実行** — ユーザーが個別に指示を出したい場合
   - **中止** — マージ実行せず終了
 
-`--dry-run` 引数が指定されている場合はこのステップをスキップし、判定結果のみ報告して終了する。
+`--dry-run` 引数が指定されている場合はこのステップをスキップし、判定結果のみ報告して終了する。マージもコメント投稿もしない。
+
+手順6のマージは、ここで承認された対象だけに行う。
 
 ### 6. 自動マージの実行
 
@@ -247,16 +232,4 @@ gh pr merge <番号> --squash --auto --delete-branch
 - 🟡 自己判断でマージした PR / マージしなかった PR の内訳
 - 🔴 エスカレーション PR の件数と、コメント投稿の有無
 - 3.3b でユーザーが深掘りを見送った変更があれば「確認済み・未調査」として再掲
-- 次回見るべき PR があれば（auto-merge enqueued 中のもの）リマインド
-
-## 注意事項
-
-- このスキルは**現在のリポジトリのみ**を対象とする。複数リポ横断は対象外
-- マージ実行は必ずユーザーの一括承認後（ステップ 5）。承認なしでマージしない
-- `--dry-run` モードでは絶対にマージ・コメント投稿を行わない
-- semver 判定が `unknown`（タイトルから version が取れない）場合は安全側に倒して 🟡 自己判断に分類する
-- breaking 検出は完璧ではないので、🟡 の判定では必ず PR body を読んで文脈確認する
-- 逆方向の失敗も存在する: breaking 表記なしの「fix」として出荷された挙動変更は、breaking 記載スキャンをすべて素通しする。3.3b の cross-check がこのクラスへの対抗手段 — release notes は主張、リポジトリ自身の使用箇所が証拠。全パッケージが対象で、届く範囲（prod / dev）によって変わるのは調査手法と報告先だけ
-- ブランチを最新化するなら `gh pr update-branch`。bot への rebase 指示は依存を再解決させるので、新バージョンが出ていれば PR が Close されて別番号で作り直され、判定もコメントも置き去りになる（6.1）
-- rebase / update-branch は依頼した時点では完了していない。`headRefOid` の変化で反映を確認してから報告する
-- 自動マージ後に CI が落ちて auto-merge がキャンセルされる可能性はある。GitHub に任せた後の状態は次回の `/triage-prs` または `/merge-bot-prs` で確認する
+- 次回見るべき PR があれば（auto-merge enqueued 中のもの）リマインド。auto-merge は、後で CI が落ちるとキャンセルされることがある。GitHub に任せた後の状態は次回の `/triage-prs` または `/merge-bot-prs` で確認する
