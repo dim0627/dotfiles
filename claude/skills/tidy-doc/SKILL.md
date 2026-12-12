@@ -20,6 +20,8 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` |
 | Markdown | `.md` のファイルパス | `Read` |
 
+完了条件: 表の取得手段で、本文とコメントを全部取得してあること。
+
 ### 2. 棚卸し
 
 全セクションに 4 観点を当てる。
@@ -75,3 +77,5 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | Linear コメント | `mcp__claude_ai_Linear__save_comment` |
 | Notion ページ | `mcp__claude_ai_Notion__notion-update-page` |
 | Markdown ファイル | `Edit` |
+
+完了条件: 承認された項目がすべて反映されていること。
