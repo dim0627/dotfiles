@@ -33,6 +33,8 @@ for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false a
 - リポジトリが複数なら `repo:` を並べる。引数が無ければ `repo:` を外す
 - `user-review-requested:` に当たるのは、自分が個人として頼まれた PR だけ。チームへの依頼は見ない。チームへの依頼はレビューを送った後も残ることがあり、`watch-children` がアーカイブするたびに子を作り直しうるため
 
+**完了条件**: 3ページ分のコマンドが終わり、依頼ごとの番号・リポジトリ・作者が手元にある。
+
 ## 2. 子がいない依頼に子を作る
 
 `mcp__claude-code-remote__list_sessions` を `children: true`・`limit: 100` で呼び、`has_more` が false になるまで `after_id` に `last_id` を渡して読む。アーカイブされていない子に `review:<owner>/<repo>#<番号>` のタグがあれば、その PR には子がいるので作らない。
@@ -55,6 +57,8 @@ for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false a
 Skill ツールで `watch-children` を呼び、その手順を最後までやる。答えを待っている子の通知と、終わった子のアーカイブはそちらに任せる。
 
 - レビューの子は、ユーザーがレビューを送って頼み直されていなければアーカイブされる。後で頼み直されたら、手順2が新しい子を作る
+
+**完了条件**: `watch-children` が手順4の報告を返している。
 
 ## 4. 報告する
 
