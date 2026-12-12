@@ -15,13 +15,14 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh api repos*), Bash(g
 
 ## 手順
 
-### 1. リポジトリ情報の取得
+### 1. リポジトリと自分のユーザー名の取得
 
 ```bash
 gh repo view --json nameWithOwner --jq '.nameWithOwner'
+gh api user --jq '.login'
 ```
 
-owner/repo を特定する。
+owner/repo と、手順4で使う自分のユーザー名を控える。
 
 ### 2. 自分のPR一覧を取得
 
@@ -63,10 +64,7 @@ gh api repos/{owner}/{repo}/pulls/{number}/comments --jq '[.[] | select(.user.lo
 gh api repos/{owner}/{repo}/pulls/{number}/reviews --jq '[.[] | select(.state == "CHANGES_REQUESTED" or (.state == "COMMENTED" and .body != ""))] | length'
 ```
 
-自分のユーザー名は以下で取得:
-```bash
-gh api user --jq '.login'
-```
+`--with-comments` が無くても、ここで件数だけは出す（中身は読まない）。
 
 ### 5. 出力（デフォルトモード）
 
@@ -111,7 +109,7 @@ gh api user --jq '.login'
   → 待機
 ```
 
-各PRに具体的なネクストアクションを1行で付与する。
+**完了条件**: 全PRがどれかの区分に入り、それぞれに具体的なネクストアクションが1行付いている。
 
 ---
 
@@ -182,8 +180,6 @@ gh pr view {number} --json comments --jq '.comments[] | {author: .author.login, 
 3. @suzuki に設計意図を返信
 ```
 
-## 注意事項
+## このスキルの範囲
 
-- このスキルは状況報告のみ。コード修正やコミットは行わない
-- 修正が必要な場合は `/address-review <番号>` やCI失敗ログからの修正への誘導を提案する
-- `--with-comments` なしでもコメント「件数」は表示する（中身は見ない）
+- このスキルは状況を報告するところまで。修正が必要なPRには、次の一手として `/address-review <番号>` や、CI失敗ログを読んでの修正を提案する
