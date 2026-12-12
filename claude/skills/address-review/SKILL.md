@@ -1,11 +1,9 @@
 ---
 name: address-review
-description: PRのレビューコメントを取得・分類し、対応計画を立てて修正する
+description: PRのレビューコメントを取得・分類し、対応計画を立てて修正し、返信する
 user-invocable: true
 allowed-tools: Bash(gh api *), Bash(git remote*), Bash(git branch*), Bash(git -C *), Bash(git log*), Bash(git add *), Bash(git commit *), Bash(git push*), Bash(git status*), Bash(git diff*), Read, Edit, Grep, Glob, Agent
 ---
-
-PRのレビューコメントを精査し、対応計画を立てる。
 
 `gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr` と GraphQL を断るため。REST の形と、手元だけ GraphQL で打つ道は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）。
 
@@ -40,7 +38,9 @@ gh api "repos/{owner}/{repo}/pulls/{number}/comments?per_page=100&page=1" --jq '
 gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line, body: .body}'
 ```
 
-100件ちょうど返ったら `page=2` 以降も読む（`--paginate` は1ページ目で止まることがある）。複数件ある場合は for ループで一括取得して構わない。第1段階の件数と第2段階で取得した件数が一致していることを必ず確認する。
+100件ちょうど返ったら `page=2` 以降も読む（`--paginate` は1ページ目で止まることがある）。複数件ある場合は for ループで一括取得して構わない。
+
+本文は全件を読む。長すぎて読み切れないときは、`--jq` で `body` を切り詰める（例: `.body[:500]`）。`grep -v` などで本文を絞ると、CodeRabbit 等の長いコメントに埋もれた指摘まで落として見落とす。
 
 #### 2.2 PR全体コメント・レビューサマリも並行取得
 
@@ -57,6 +57,8 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
   gh api "repos/{owner}/{repo}/pulls/{number}/reviews?per_page=100&page=1" --jq '[.[] | select(.body != "" or .state != "COMMENTED")] | .[] | {author: .user.login, state: .state, body: .body, submittedAt: .submitted_at}'
   ```
   100件ちょうど返ったら `page=2` 以降も読む
+
+**完了条件**: 第1段階で数えたコメントの全件について、第2段階で本文を取得し、件数が一致した。PR全体コメントとレビューサマリも最後のページまで読んだ。
 
 ### 3. コメントの分類
 
@@ -82,7 +84,6 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
   - **除外対象**: CI/CD通知（github-actions, circleci）、デプロイ通知（vercel, netlify）、依存関係更新通知（dependabot, renovate）など、actionable でない通知系 bot
   - **対象に含める**: コードレビュー bot（coderabbitai, sonarcloud, codacy, sourcegraph, snyk, deepsource など）。これらはインライン `/comments` API 経由で actionable な指摘を投稿するため、人間レビュアーと同等に扱う
   - 迷ったら `path` フィールドを持つインラインコメントは対象に含める方針で判断する
-- **コメント本文を grep などで filter しない**。CodeRabbit 等の冗長な bot コメントは出力が巨大になりがちだが、`grep -v` で除外すると見落としが発生する。代わりに `--jq` で `body` フィールドを切り詰める（例: `.body[:500]`）か、まず `id` と `path` だけ取得して全件 ID を把握してから個別に取得する
 
 ### 5. 関連ファイルの確認
 
