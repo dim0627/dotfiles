@@ -182,4 +182,4 @@ gh pr view {number} --json comments --jq '.comments[] | {author: .author.login, 
 
 ## このスキルの範囲
 
-- このスキルは状況を報告するところまで。修正が必要なPRには、次の一手として `/address-review <番号>` や、CI失敗ログを読んでの修正を提案する
+- このスキルは状況を報告するところまで。コード修正やコミットは行わない。修正が必要なPRには、次の一手として `/address-review <番号>` や、CI失敗ログを読んでの修正を提案する
