@@ -1,6 +1,6 @@
 ---
 name: offload-codespace
-description: 全体の型チェック・ビルドなど、手元（Mac）で数分かかるコマンドを流すときに使う。クラウドのセッションのコンテナで打つコマンドには使わない。作業のあいだ GitHub Codespace を1台用意して使い回し、そこで実行して結果を手元に持ち帰る。DB を使う全体のテストは CI に任せる
+description: 手元（Mac）で数分かかるコマンド（全体の型チェック・ビルドなど）を流すときに使う。作業のあいだ GitHub Codespace を1台用意して使い回し、そこで実行して結果を手元に持ち帰る。クラウドのセッションのコンテナで打つコマンドと、DB を使う全体のテスト（CI に任せる）は対象外
 ---
 
 手元のセッションはそのまま、重いコマンドだけを Codespace で実行する。Codespace は1つの作業（ブランチ）につき1台。最初に要ったときに作り、作業のあいだ使い回し、作業の区切りで消す。
@@ -123,4 +123,4 @@ gh codespace list
 
 ## ほかの逃がし先
 
-- `claude --cloud` は使わない。個人の `~/.claude/skills`・agents が届かず、`gh` の GraphQL 系（`gh pr list` 等）は 403 になる（REST の `gh api repos/...` は読める）。大きい monorepo の型チェックはメモリが足りず OOM になった
+- 手元から逃がす先は Codespace にし、`claude --cloud` は使わない。個人の `~/.claude/skills`・agents が届かず、`gh` の GraphQL 系（`gh pr list` 等）は 403 になる（REST の `gh api repos/...` は読める）。大きい monorepo の型チェックはメモリが足りず OOM になった
