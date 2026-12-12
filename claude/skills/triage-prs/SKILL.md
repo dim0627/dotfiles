@@ -15,14 +15,11 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh api repos*), Bash(g
 
 ## 手順
 
-### 1. リポジトリと自分のユーザー名の取得
+### 1. リポジトリ情報の取得
 
 ```bash
 gh repo view --json nameWithOwner --jq '.nameWithOwner'
-gh api user --jq '.login'
 ```
-
-owner/repo と、手順4で使う自分のユーザー名を控える。
 
 ### 2. 自分のPR一覧を取得
 
@@ -53,6 +50,8 @@ PRが0件の場合はその旨を報告して終了。
   - `needs-manual-check` がある → 🧪 動作確認待ち。ユーザー本人が手で確かめる番なので、他の状態と別に数える
 
 ### 4. 未返信コメント数の取得（デフォルトモード）
+
+下のコマンドで使う自分のユーザー名を、先に `gh api user --jq '.login'` で取る。
 
 各PRについて、コメント数だけ軽量に取得する:
 
