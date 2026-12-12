@@ -1,11 +1,9 @@
 ---
 name: create-pr
-description: 現在のブランチからプルリクエストを作成する。ユーザーが/create-prと打ったときだけでなく、PRを作成する場面では常にこのスキルを使うこと（gh pr create の直接実行は禁止 — --body 指定はリポジトリのPRテンプレートを黙って上書きするため。テンプレート踏襲・ブランチ確認等の手順を内包）
+description: 現在のブランチからプルリクエストを作成する。PR を作る場面では、/create-pr と打たれていなくても常にこのスキルで作る（gh pr create を直接打つと、--body がリポジトリの PR テンプレートを黙って上書きする）。テンプレートに沿った本文・ブランチの確認・ボットのレビュー待ちまでを含む
 user-invocable: true
 allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash(gh pr create*), Bash(git log *), Bash(git diff *), Bash(git add *), Bash(git commit *), Bash(git merge-base *), Bash(gh pr edit *), Bash(gh label list*), Bash(gh label create *), Bash(gh repo view*), Bash(gh api *)
 ---
-
-現在のブランチの変更内容を分析し、PRを作成する。
 
 クラウドのセッションは `gh api` の REST しか通さない。このスキルの `gh pr`・`gh label`・`gh repo` は、`~/.claude/skills/create-pr/references/cloud-rest.md` の REST の形で打つ。
 
@@ -27,9 +25,9 @@ allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash
 上記「デフォルトブランチ参照」からデフォルトブランチ名を特定する（例: `refs/remotes/origin/main` → `main`）。
 
 現在のブランチがデフォルトブランチから直接分岐しているか確認する:
+- ユーザーから明示的に別ブランチからの分岐を指示されている場合は、この手順を飛ばす
 - `git merge-base --is-ancestor <デフォルトブランチ> HEAD` が成功すればOK
-- ユーザーから明示的に別ブランチからの分岐を指示されている場合はスキップ
-- デフォルトブランチ起点でない場合は警告し、続行するか確認して終了
+- 失敗したら、デフォルトブランチ起点でないと警告し、続行するか確認して終了
 
 ### 2. デフォルトブランチ上にいる場合
 
@@ -41,13 +39,15 @@ allowed-tools: Bash(git status*), Bash(git push*), Bash(git checkout -b *), Bash
 
 ### 4. 変更内容の分析
 
-以下のコマンドでコミット一覧と差分を取得して変更の目的と影響範囲を把握する:
+以下のコマンドでコミット一覧と差分を取得する:
 - `git log <デフォルトブランチ>..HEAD --oneline`
 - `git diff <デフォルトブランチ>...HEAD`
 
+**完了条件**: 変更の目的と影響範囲を、PR のタイトルと本文に書ける形で言える。
+
 ### 5. リモートにプッシュ
 
-1. `git push -u origin <ブランチ名>` でリモートにプッシュ
+`git push -u origin <ブランチ名>` でリモートにプッシュする。
 
 ### 6. PR作成
 
@@ -72,7 +72,7 @@ EOF
 
 ### 7. 動作確認が残る場合の目印
 
-作業中に自分で実行・観測して確かめられなかったことがあれば、PR に目印を付けてユーザーに渡す。例: 画面の見た目や操作、本番・ステージングでしか起きない挙動、手元で流せず CI にも無いテスト、外部サービスとの実際の疎通。テストが通っただけで挙動を見ていないものも含める。全部確かめられたなら何もしない。
+作業中に自分で実行・観測して確かめられなかったことがあれば、PR に目印を付けてユーザーに渡す。例: 画面の見た目や操作、本番・ステージングでしか起きない挙動、手元で流せず CI にも無いテスト、外部サービスとの実際の疎通。テストが通っただけで挙動を見ていないものも含める。全部確かめられたなら、この手順を飛ばす。
 
 1. 本文に、確かめる手順を1項目1行のチェックリスト（`- [ ]`）で書く。テンプレートに動作確認の節があればそこへ、無ければ「手動での動作確認」の節を足す。各項目は、何をして何が見えれば OK かまで書く
 2. ラベル `needs-manual-check` を付ける。目印はラベルだけにする（確認後にユーザーが外せば跡が残らない）
@@ -105,6 +105,8 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> --wait
 - 終了コード 3 → レビューのチェックが全部 skipped か neutral（CodeRabbit の rate limit など）で、ボットはこの PR を見ていない。「指摘0件」と報告しない。レビューを頼む方法がリポジトリにあれば（ラベル等）それで頼み、下の形で待ち直す。頼む方法が無いか、頼み直してもまた 3 なら、`--wait` を付けずに流してその終了コードで決め、「ボットのレビューは走らなかった」と PR 本文と報告に書く
 - 終了コード 2 → stderr を読む。引数の誤りなら直して流す。`out of time` が入っていれば、待ちを使い切っているので流し直さずに報告して止まる。それ以外の `lookup failed` なら1回だけ流し直し、また 2 なら報告して止まる
 
+#### 頼み直して待つ
+
 頼み直して待つとき（ラベルを付け直す・直して push した後）は、頼む直前の時刻を `--since` に渡す。`--since` が無いと、新しい実行が登録されるまでの間、前の実行の終わったチェックを読んで「終わった」と返す。次の3行は1回の Bash の呼び出しで流す（変数は次の呼び出しに残らない）。時刻を `echo` で出しておくのは、待ち直すときに同じ時刻を書くため。
 
 ```bash
@@ -116,6 +118,8 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> --wait
 push の後は、push を待ちと同じ呼び出しに入れない（push のフックが長いと、待ちが Bash の timeout を超える）。push の呼び出しで直前の時刻を出しておき（`SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ); echo "$SINCE"; git push`）、push が通ったのを確かめてから、出た時刻を `--since` に文字で書いて待つ。
 
 最初の待ちが `no review check` だったリポジトリにはボットがいないので、頼み直さず、`--wait` を付けずに流す。
+
+**完了条件**: `pr-open-reviews.py` の1行目が `gave up waiting` でなく終了コードが 0 だったか、上の分岐のどれかで止まった（止まった理由は手順9の報告に書く）。
 
 ### 9. 結果報告
 

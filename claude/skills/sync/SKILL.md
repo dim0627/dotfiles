@@ -5,8 +5,6 @@ user-invocable: true
 allowed-tools: Bash(git fetch*), Bash(git checkout*), Bash(git pull*)
 ---
 
-デフォルトブランチに同期する。
-
 ## 現在の状態
 
 - **デフォルトブランチ参照**:
@@ -14,15 +12,6 @@ allowed-tools: Bash(git fetch*), Bash(git checkout*), Bash(git pull*)
 
 ## 手順
 
-### 1. リモート取得
-
-`git fetch` でリモートの最新情報を取得する。
-
-### 2. チェックアウト & プル
-
-上記の「デフォルトブランチ参照」からブランチ名を特定し（例: `refs/remotes/origin/main` → `main`）:
-
-1. `git checkout <ブランチ名>` でデフォルトブランチに切り替え
-2. `git pull` で最新を取得
-
-### 3. 結果を簡潔に報告
+1. `git fetch` でリモートの最新情報を取得する
+2. 上の「デフォルトブランチ参照」から `refs/remotes/origin/` を除いた残り全体をブランチ名にする（例: `refs/remotes/origin/main` → `main`、`refs/remotes/origin/release/stable` → `release/stable`）。`git checkout <ブランチ名>` で切り替え、`git pull` で最新を取得する
+3. 結果を簡潔に報告する。切り替えたブランチ名と、`git pull` の結果を書く
