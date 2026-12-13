@@ -109,7 +109,7 @@ class ReviewThreads(unittest.TestCase):
         self.assertTrue(calls[1].startswith("api graphql"))
 
     def test_graphql_reads_every_page_of_threads(self):
-        pages = {None: (True, 7, "c1"), "c1": (True, 8, "c2"), "c2": (False, 9, None)}
+        pages = {None: (True, 7, "c1"), "c1": (True, 8, "c2"), "c2": (False, 9, "c3")}
         calls = []
 
         def run(args):
@@ -129,7 +129,7 @@ class ReviewThreads(unittest.TestCase):
         with mock.patch.object(por, "gh", side_effect=run):
             self.assertEqual(por.review_threads("o/r", 1), [(False, "a.py", n, [n]) for n in (7, 8, 9)])
         graphql = [c for c in calls if c[:2] == ["api", "graphql"]]
-        self.assertEqual([[a for a in c if a.startswith("after=")] for c in graphql], [[], ["after=c1"], ["after=c2"]])
+        self.assertEqual([[c[i - 1:i + 1] for i, a in enumerate(c) if a.startswith("after=")] for c in graphql], [[], [["-f", "after=c1"]], [["-f", "after=c2"]]])
         query = next(a for a in graphql[0] if a.startswith("query="))
         for part in ("$after: String)", "after: $after", "pageInfo { hasNextPage endCursor }"):
             self.assertIn(part, query)
