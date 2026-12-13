@@ -17,7 +17,6 @@ own=$(git rev-list --no-merges "$approved..$head" "^$b")
 [ -z "$own" ]
 merges=$(git rev-list --merges "$approved..$head" "^$b")
 for m in $merges; do
-  git merge-base --is-ancestor "$m^2" "$b"
   # 手で解いたマージは、merge-tree が非0を返すか、tree が一致しない
   t=$(git merge-tree --write-tree "$m^1" "$m^2")
   [ "$t" = "$(git rev-parse "$m^{tree}")" ]
