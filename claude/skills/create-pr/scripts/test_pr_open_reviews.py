@@ -254,7 +254,8 @@ class OpenItems(unittest.TestCase):
         self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=two)), 1)
 
     def runs(self, thread_times, summaries, bot="github-actions[bot]", replies=(), bodies=None, author_comments=()):
-        """Times are seconds after 00:00:00; replies are (thread index, seconds) of later bot comments."""
+        """Times are seconds after 00:00:00; replies are (thread index, seconds) of later bot comments, bodies maps a
+        thread index to its first comment, and author_comments are (seconds, body) on the PR."""
         bot = user(bot, bot=True)
         at = lambda t: "2026-01-01T00:%02d:%02dZ" % divmod(t, 60)
         inline = [{"id": i, "user": bot, "body": (bodies or {}).get(i, "x"), "created_at": at(t)} for i, t in enumerate(thread_times)]
@@ -332,10 +333,12 @@ class OpenItems(unittest.TestCase):
         self.assertEqual(self.runs([1], [(3, code), (20, sec)], bodies={0: "x, as in ask: y"}, author_comments=[(10, "fixed")]), [])
         self.assertEqual(self.runs([1], [(3, code), (20, sec)], bodies={0: "asking: x"}, author_comments=[(10, "fixed")]), [])
         self.assertEqual(self.runs([1], [(3, code), (20, sec)], bodies={0: "Nits: x"}, author_comments=[(10, "fixed")]), left)
+        self.assertEqual(self.runs([1], [(3, code), (20, sec)], bodies={0: "nit: x"}, author_comments=[(10, "fixed")]), left)
 
     def test_a_code_review_thread_answers_the_code_summary(self):
         code = "2 `ask:`, 0 `IMO:`, 0 `nits:`"
         self.assertEqual(self.runs([1, 2], [(3, code), (20, "Security review: 0 findings")], bodies={0: "ask: x", 1: "IMO: y"}), [])
+        self.assertEqual(self.runs([1, 2], [(3, "1 `ask:`, 0 `IMO:`, 0 `nits:`"), (20, "Security review: 1 findings")], bodies={0: "ask: x"}), [])
 
     def test_a_later_bot_comment_in_an_old_thread_does_not_move_it(self):
         self.assertEqual(len(self.runs([1], [(2, "Found 1 findings"), (300, "Found 1 findings")], replies=[(0, 290)])), 1)
