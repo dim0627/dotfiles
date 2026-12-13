@@ -10,8 +10,8 @@ Open feedback:
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
-  findings live only in a summary. For a bot in RUN_SCOPED_BOTS, only the threads
-  opened within RUN_WINDOW before those summaries count
+  findings live only in a summary. For a bot in RUN_SCOPED_BOTS, each push's
+  summaries are compared with the threads opened within RUN_WINDOW before them
 
 --wait first waits (up to WAIT_LIMIT_SECONDS) for every review check to finish (a
 check whose name contains a word in REVIEW_WORDS), because

@@ -313,6 +313,9 @@ class OpenItems(unittest.TestCase):
     def test_pushes_are_split_in_time_order(self):
         summaries = [(3, "Security review: 2 findings"), (300, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]
         self.assertEqual(self.runs([1, 2, 290], summaries), [])
+        self.assertEqual(self.runs([1, 295], [(3, "Security review: 2 findings"), (300, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]), [
+            "bot summary (github-actions[bot]) reports 2 finding(s) in all, 1 answered inline: Security review: 2 findings",
+        ])
         code = "1 `ask:`, 0 `IMO:`, 0 `nits:`"
         self.assertEqual(self.runs([95, 96], [(1, code), (100, "Security review: 2 findings"), (400, code)]), [
             f"bot summary (github-actions[bot]) reports 1 finding(s) in all, 0 answered inline: {code}",
@@ -324,6 +327,7 @@ class OpenItems(unittest.TestCase):
     def test_other_bots_count_every_answered_thread(self):
         self.assertEqual(self.runs([1, 2, 280], [(3, "Found 2 findings"), (300, "Found 3 findings")], bot="rabbit[bot]"), [])
         self.assertEqual(len(self.runs([1, 2], [(3, "Found 2 findings"), (300, "Found 3 findings")], bot="rabbit[bot]")), 1)
+        self.assertEqual(len(self.runs([1, 2, 280], [(3, "1 `ask:`, 1 `IMO:`, 0 `nits:`"), (300, "Found 3 findings")], bot="rabbit[bot]")), 2)
 
     def test_a_resolved_thread_without_its_comments_does_not_crash(self):
         threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [99]}]
