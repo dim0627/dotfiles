@@ -17,6 +17,8 @@ def fake_gh(routes):
     def run(args):
         joined = " ".join(args)
         calls.append(joined)
+        if len(calls) > 50:
+            raise AssertionError("too many gh calls")
         for key, value in routes.items():
             if joined.startswith(key):
                 if isinstance(value, Exception):
@@ -107,29 +109,30 @@ class ReviewThreads(unittest.TestCase):
         self.assertTrue(calls[1].startswith("api graphql"))
 
     def test_graphql_reads_every_page_of_threads(self):
-        def page(resolved, cid, has_next, cursor):
-            return {"data": {"repository": {"pullRequest": {"reviewThreads": {
-                "pageInfo": {"hasNextPage": has_next, "endCursor": cursor},
-                "nodes": [{"isResolved": resolved, "path": "a.py", "line": cid, "comments": {"nodes": [{"databaseId": cid}]}}],
-            }}}}}
+        pages = {None: (True, 7, "c1"), "c1": (True, 8, "c2"), "c2": (False, 9, None)}
         calls = []
 
         def run(args):
             joined = " ".join(args)
-            calls.append(joined)
-            if len(calls) > 5:
+            calls.append(args)
+            if len(calls) > 6:
                 raise AssertionError("did not stop paging")
             if joined.startswith("api repos/o/r/pulls/1/ccr"):
                 raise por.GhError("gh api ...: HTTP 404", "gh: Not Found (HTTP 404)")
-            if "after=c1" in joined:
-                return json.dumps(page(False, 8, False, "c2"))
-            return json.dumps(page(True, 7, True, "c1"))
+            cursor = next((a.split("=", 1)[1] for a in args if a.startswith("after=")), None)
+            has_next, cid, end = pages[cursor]
+            return json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {
+                "pageInfo": {"hasNextPage": has_next, "endCursor": end},
+                "nodes": [{"isResolved": False, "path": "a.py", "line": cid, "comments": {"nodes": [{"databaseId": cid}]}}],
+            }}}}})
 
         with mock.patch.object(por, "gh", side_effect=run):
-            self.assertEqual(por.review_threads("o/r", 1), [(True, "a.py", 7, [7]), (False, "a.py", 8, [8])])
-        self.assertNotIn("after=", calls[1])
-        self.assertTrue(calls[2].endswith("-f after=c1"))
-        self.assertEqual(len(calls), 3)
+            self.assertEqual(por.review_threads("o/r", 1), [(False, "a.py", n, [n]) for n in (7, 8, 9)])
+        graphql = [c for c in calls if c[:2] == ["api", "graphql"]]
+        self.assertEqual([[a for a in c if a.startswith("after=")] for c in graphql], [[], ["after=c1"], ["after=c2"]])
+        query = next(a for a in graphql[0] if a.startswith("query="))
+        for part in ("$after: String)", "after: $after", "pageInfo { hasNextPage endCursor }"):
+            self.assertIn(part, query)
 
     def test_other_errors_are_raised(self):
         run, _ = fake_gh({"api repos/o/r/pulls/404/ccr": por.GhError("gh api repos/o/r/pulls/404/ccr/review_threads: HTTP 502", "gh: Bad Gateway (HTTP 502)")})
