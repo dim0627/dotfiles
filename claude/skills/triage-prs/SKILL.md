@@ -2,7 +2,7 @@
 name: triage-prs
 description: 自分が出したPRの状態（レビュー・CI・コンフリクト）を一括確認し、対応が必要なものを優先度付きで報告する
 user-invocable: true
-allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh api repos*), Bash(gh repo view*), Read, Grep, Glob
+allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh api repos*), Bash(gh repo view*), Bash(gh api user*), Bash(gh api graphql*), Bash(python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py*), Read, Grep, Glob
 ---
 
 自分が出したPRを一括トリアージし、ネクストアクションを明確にする。
@@ -51,13 +51,13 @@ PRが0件の場合はその旨を報告して終了。
 
 ### 4. 未返信コメント数の取得（デフォルトモード）
 
-下のコマンドで使う自分のユーザー名を、先に `gh api user --jq '.login'` で取る。
-
-各PRについて、コメント数だけ軽量に取得する:
+各PRについて、作者がまだ対応していない指摘の数を取る:
 
 ```bash
-gh api repos/{owner}/{repo}/pulls/{number}/comments --jq '[.[] | select(.user.login != "{自分のユーザー名}")] | length'
+python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py {number} -R {owner}/{repo}
 ```
+
+終了コード 0 なら0件、1 なら1行目の `N open` の N が件数。2 なら件数を「取得失敗」と書く。数えるのは、作者が返信していない未解決のスレッド・人のコメント・ボットのまとめ（何を数えるかはスクリプト冒頭のコメント）。
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{number}/reviews --jq '[.[] | select(.state == "CHANGES_REQUESTED" or (.state == "COMMENTED" and .body != ""))] | length'
@@ -119,11 +119,11 @@ gh api repos/{owner}/{repo}/pulls/{number}/reviews --jq '[.[] | select(.state ==
 ### 6. 対象PRの決定
 
 - `--pr <番号>` 指定あり → そのPRのみ
-- `--pr` 指定なし → ステップ3で「要対応」と判定された全PR
+- `--pr` 指定なし → ステップ5の出力で「💥 要対応」に入れた全PR
 
 ### 7. コメントの取得
 
-address-review スキルと同様の2段階取得を行う:
+ステップ8で使う自分のユーザー名を、先に `gh api user --jq '.login'` で取る。address-review スキルと同様の2段階取得を行う:
 
 **第1段階** — ID とメタデータ:
 ```bash
@@ -144,7 +144,7 @@ gh pr view {number} --json comments --jq '.comments[] | {author: .author.login, 
 
 以下を除外:
 - 自分自身のコメント
-- resolved 済みスレッド
+- resolved 済みスレッド。resolve の状態は REST の comments に無いので、`~/.claude/skills/create-pr/references/cloud-rest.md` の「行へのコメントのスレッドと resolve の状態」の形で取る
 - 通知系 bot（github-actions, circleci, vercel, netlify, dependabot, renovate）
 - 自分が返信済みのスレッド（`in_reply_to_id` で判定）
 

@@ -17,7 +17,7 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | --- | --- | --- |
 | GitHub Issue | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <参照> --json number,title,body,url` + `gh issue view <参照> --comments` |
 | Linear | `XXX-123` / `linear.app` URL / コメント ID | `mcp__claude_ai_Linear__get_issue` + `mcp__claude_ai_Linear__list_comments` |
-| Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` |
+| Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments` |
 | Markdown | `.md` のファイルパス | `Read` |
 
 完了条件: 表の取得手段で、本文とコメントを全部取得してあること。
