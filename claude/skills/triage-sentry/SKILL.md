@@ -37,9 +37,9 @@ grep -rnE --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exc
 
 `@sentry/*` の vite / next / webpack プラグイン設定（`vite.config.ts`, `next.config.js` 等）に `org` と `project` が平文で入っている。**`.claude/worktrees/` 配下や `dist/` のコピーは必ず除外する**（古い値を拾うため）。
 
-**1-b. 見つからない・数が足りない場合**
+**1-b. DSN で見落としを確かめる（1-a で見つかっても毎回）**
 
-`SENTRY_DSN` があるかを確認する:
+`SENTRY_DSN` があるかを確認する。DSN が見つかったアプリのうち、1-a で project が取れていないものがあれば、下のスラッグの突き合わせで補う。1-a で何も見つからなかったときも、突き合わせで探す:
 
 ```bash
 grep -rnE --exclude-dir=node_modules --exclude-dir=.git 'SENTRY_DSN' . | head
