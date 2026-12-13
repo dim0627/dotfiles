@@ -2,7 +2,7 @@
 name: brief-pr
 description: 他人のPRのブリーフを作る。レビュー前に、要旨（何を・なぜ・どうやって）、変更の地図（コールスタック）、コードを読む前提をまとめる。「PR読み解いて」「このPRの意図は」で起動。
 user-invocable: true
-allowed-tools: Bash(gh pr view*), Bash(gh pr diff*), Bash(gh pr checks*), Bash(gh issue view*), Bash(gh api repos*), Bash(ghq list*), Bash(git fetch*), Bash(git show*), Bash(git grep*), Bash(git log*), Bash(git diff*), Bash(cp ~/.claude/skills/brief-pr/brief.css *), Read, Grep, Glob, Write, Artifact
+allowed-tools: Bash(gh api repos*), Bash(ghq list*), Bash(git fetch*), Bash(git show*), Bash(git grep*), Bash(git log*), Bash(git diff*), Bash(cp ~/.claude/skills/brief-pr/brief.css *), Read, Grep, Glob, Write, Artifact, mcp__claude-artifacts__guide, mcp__claude-artifacts__publish_files
 ---
 
 # brief-pr
@@ -19,16 +19,23 @@ allowed-tools: Bash(gh pr view*), Bash(gh pr diff*), Bash(gh pr checks*), Bash(g
 
 PRのURLか番号。無ければどのPRか聞いてから始める。
 
+`gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr` と GraphQL を断るため。下にない REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）。`{owner}/{repo}` は PR のリポジトリ、`<N>` は PR の番号。一覧は `per_page=100&page=<p>` で、100件未満のページまで読む。
+
 ## 手順
 
 ### 1. 意図を集める
 
 ```bash
-gh pr view <PR> --json url,headRefOid,title,body,author,baseRefName,headRefName,commits,files,comments,reviews,closingIssuesReferences
-gh pr checks <PR>
+gh api repos/{owner}/{repo}/pulls/<N> --jq '{url: .html_url, number, head_sha: .head.sha, head_ref: .head.ref, base_ref: .base.ref, title, body, author: .user.login, changed_files}'
+gh api "repos/{owner}/{repo}/pulls/<N>/commits?per_page=100&page=<p>" --jq '.[] | {sha: .sha[0:9], subject: (.commit.message | split("\n")[0])}'
+gh api "repos/{owner}/{repo}/pulls/<N>/files?per_page=100&page=<p>" --jq '.[] | {filename, status, additions, deletions}'
+gh api "repos/{owner}/{repo}/issues/<N>/comments?per_page=100&page=<p>"
+gh api "repos/{owner}/{repo}/pulls/<N>/reviews?per_page=100&page=<p>"
 ```
 
-- **本文に出てくるPR番号・issue・チケットを1段たどる**。「Follow-up to #N」の前段PRには、今回の変更が埋めようとしている穴が書かれていることが多い。別チケットで削除や置き換えが決まっているコードも、ここで分かる
+CI の結果は、REST の表の「CI を読む」で `head_sha` の check-run と commit status を読む。
+
+- **本文に出てくるPR番号・issue・チケットを1段たどる**（issue は `gh api repos/{owner}/{repo}/issues/<番号>`）。「Follow-up to #N」の前段PRには、今回の変更が埋めようとしている穴が書かれていることが多い。別チケットで削除や置き換えが決まっているコードも、ここで分かる
 - Linear は PR に linkback コメント（author `linear`）でチケット本文を貼る。チケット上のコメント・議論まで要るときは Linear のツールで取る
 
 **完了条件**: 本文から参照されているPR・チケットを全件読んだか、読めなかったものを理由つきで列挙できている。
@@ -65,11 +72,14 @@ gh pr checks <PR>
 
 ### 4. ブリーフを Artifact で返す
 
-見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く（Artifact の quickstart は呼ぶ。読まないのは artifact-design だけ）。
+見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く（公開の道の案内は読む: `Artifact` ツールなら quickstart、claude-artifacts の MCP なら `guide` の pages の節。読まないのは artifact-design だけ）。
 
 1. `brief.css` をスクラッチパッドにコピーする: `cp ~/.claude/skills/brief-pr/brief.css <scratchpad>/brief.css`
 2. 下の骨組みに沿って、スクラッチパッドの `brief-pr-<repo>-<N>.html` を書く。`<style>` は書かない
-3. `files: {"brief.css": "<scratchpad>/brief.css"}` を付けて Artifact で公開する。同じセッションで同じPRを作り直すときは同じパスで再公開し、URL を保つ
+3. 公開する。同じセッションで同じPRを作り直すときは同じ Artifact に再公開し、URL を保つ
+    - `Artifact` ツールがあれば、`files: {"brief.css": "<scratchpad>/brief.css"}` を付けて公開する。再公開は同じパスで
+    - 無ければ claude-artifacts の MCP で公開する。初回は `guide` の pages の節を読んでから `publish_files` に `{"as": "index.html", "path": "<scratchpad>/brief-pr-<repo>-<N>.html"}` と `{"as": "brief.css", "path": "<scratchpad>/brief.css"}` を渡す。再公開は返った `slug` と `version` を `slug`・`base_version` に渡す
+    - どちらも無ければ公開せずに、HTML のパスを会話に返す
 
 ```html
 <title>PR <N> ブリーフ</title>
@@ -147,9 +157,9 @@ gh pr checks <PR>
 
 #### ページで守ること
 
-- `file:line` は PR head のコミットに固定した GitHub リンクにする（`<repo URL>/blob/<headRefOid>/<path>#L<line>`）。ブランチ名で張ると、後の push で行がずれる
+- `file:line` は PR head のコミットに固定した GitHub リンクにする（`<repo URL>/blob/<head_sha>/<path>#L<line>`）。ブランチ名で張ると、後の push で行がずれる
 - 推測は出典つきの記述と見た目で区別する（`<span class="guess">推測</span>` を付ける）
 
-**完了条件**: Artifact の公開の結果にリンクが返っている。
+**完了条件**: Artifact の公開の結果にリンクが返っている。公開の道が無かったときは、HTML のパスを返した。
 
 会話には、Artifact のリンク、要旨の全文、聞くことの件数を返す。
