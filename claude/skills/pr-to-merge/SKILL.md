@@ -8,7 +8,7 @@ user-invocable: true
 
 Open の自分の PR 1本を、マージまで進める。1回の起動で進められるところまで進め、誰かの番（ユーザー・レビュアー・CI）になったら止まって報告する。
 
-- 入力: PR の番号か URL。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
+- 入力: PR の番号か URL。作者（`user.login`）が `gh api user --jq .login` と違えば止めて、人の PR は `review-pr` で扱うと報告する。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
 - 出口: PR がマージされた状態。または、誰かの番で止まって報告した状態
 - 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない（通知を受けたときに、自分の書き込みの id を照らす判定だけは例外）。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
 - `gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr`・`gh run`・GraphQL を断る。下のコマンドの REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）
@@ -19,7 +19,8 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 - クラウドのセッションなら、最初に `~/.claude/skills/pr-to-merge/references/cloud-session.md` の2つ（スキルの置き場を最新にする・セッションのタイトルを付ける）を済ませる。タイトルは PR を読んでから付ける
 - PR: `gh api repos/{owner}/{repo}/pulls/<番号>`（`state`・`merged`・`draft`・`mergeable`・`mergeable_state`・`head.sha`・`head.ref`・`base.ref`・`title`・`body`）
 - CI: REST の表の「CI を読む」で、`head.sha` の check-run と commit status
-- 指摘: `python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo}`
+- 指摘: `python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R <owner>/<repo>`（`-R` には実際の値を入れる。スクリプトは `{owner}` を置き換えない）
+- Approve: 手順3の条件4のコマンドでレビューを読む
 
 - `merged` が true か `state` が `closed` なら、そう報告して終わる
 - 直すことになったら、その前に PR のブランチを手元で最新にする（`git fetch origin <head.ref>` → `git checkout <head.ref>` → `git merge --ff-only FETCH_HEAD`）
@@ -31,7 +32,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 上から順に、当てはまるものを1つ片づけてから手順1に戻る。push で CI とボットのレビューが走り直し、状態が変わるため。
 
 1. CI が走っている → REST の表の「CI を待つ」で待ち、起こされたら手順1から回す
-    - 購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ
+    - 購読できない環境（手元の CLI）なら `gh pr checks <番号> --watch` で待つ。check-run も commit status も0件で workflow があるときも、`send_later` の代わりにこれで待つ
     - check-run も commit status も0件のときの扱いは、REST の表の「CI を読む」に従う
 2. CI が赤い → 失敗したジョブのログ（REST の表の「失敗したジョブのログ」）を読み、差分のせいか CI の不調かを切り分ける
     - 差分のせいなら、直して push する
@@ -54,7 +55,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
 2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`behind` は、ほかの4つがそろっていればここでそろったとみなし、下の「そろったら」の最初で取り込む。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
-3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
+3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R <owner>/<repo> --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
     - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
