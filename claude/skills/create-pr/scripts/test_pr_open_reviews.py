@@ -206,7 +206,7 @@ class OpenItems(unittest.TestCase):
 
     def test_threads_answered_for_one_kind_do_not_hide_the_other(self):
         bot = user("github-actions[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "a"}, {"id": 2, "user": bot, "body": "b"}, {"id": 3, "user": user("me"), "body": "ok"}]
+        inline = [{"id": 1, "user": bot, "body": "a", "created_at": "2026-01-01T00:00:00Z"}, {"id": 2, "user": bot, "body": "b", "created_at": "2026-01-01T00:00:00Z"}, {"id": 3, "user": user("me"), "body": "ok"}]
         threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}, {"resolved": False, "path": "b.py", "line": 2, "comment_ids": [2, 3]}]
         comments = [
             {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
@@ -219,7 +219,7 @@ class OpenItems(unittest.TestCase):
 
     def test_a_summary_answered_on_the_pr_leaves_the_total(self):
         bot = user("github-actions[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "a"}]
+        inline = [{"id": 1, "user": bot, "body": "a", "created_at": "2026-01-01T00:00:00Z"}]
         threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}]
         comments = [
             {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
@@ -246,12 +246,92 @@ class OpenItems(unittest.TestCase):
 
     def test_bot_summary_counted_against_answered_threads(self):
         bot = user("rabbit[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "x"}, {"id": 2, "user": user("me"), "body": "fixed"}]
+        inline = [{"id": 1, "user": bot, "body": "x", "created_at": "2026-01-01T00:00:00Z"}, {"id": 2, "user": user("me"), "body": "fixed"}]
         threads = [{"resolved": False, "path": "a.py", "line": 1, "comment_ids": [1, 2]}]
         one = [{"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=one), [])
         two = [{"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=two)), 1)
+
+    def runs(self, thread_times, summaries, bot="github-actions[bot]", replies=()):
+        """Times are seconds after 00:00:00; replies are (thread index, seconds) of later bot comments."""
+        bot = user(bot, bot=True)
+        at = lambda t: "2026-01-01T00:%02d:%02dZ" % divmod(t, 60)
+        inline = [{"id": i, "user": bot, "body": "x", "created_at": at(t)} for i, t in enumerate(thread_times)]
+        inline += [{"id": 100 + k, "user": bot, "body": "y", "created_at": at(t)} for k, (_, t) in enumerate(replies)]
+        threads = [{"resolved": True, "path": "a.py", "line": i,
+                    "comment_ids": [i] + [100 + k for k, (n, _) in enumerate(replies) if n == i]} for i in range(len(thread_times))]
+        comments = [{"user": bot, "body": body, "created_at": at(t)} for t, body in summaries]
+        return self.items(threads=threads, inline=inline, issue_comments=comments)
+
+    def test_threads_answered_for_an_earlier_push_do_not_answer_the_latest_summary(self):
+        self.assertEqual(self.runs([1], [(2, "Found 1 findings"), (300, "Found 1 findings")]), [
+            "bot summary (github-actions[bot]) reports 1 finding(s) in all, 0 answered inline: Found 1 findings",
+        ])
+        self.assertEqual(self.runs([1, 298], [(2, "Found 1 findings"), (300, "Found 1 findings")]), [])
+
+    def test_a_thread_answers_the_summaries_within_the_run_window_after_it(self):
+        self.assertEqual(self.runs([240], [(300, "Found 1 findings")]), [])
+        self.assertEqual(self.runs([300], [(300, "Found 1 findings")]), [])
+        self.assertEqual(len(self.runs([239], [(300, "Found 1 findings")])), 1)
+        self.assertEqual(len(self.runs([301], [(300, "Found 1 findings")])), 1)
+
+    def test_the_overlapping_run_of_the_other_kind_does_not_take_the_thread(self):
+        code = "1 `ask:`, 0 `IMO:`, 0 `nits:`"
+        self.assertEqual(self.runs([1], [(3, "Security review: 0 findings"), (4, code)]), [])
+        self.assertEqual(self.runs([1, 2], [(3, "Security review: 1 findings"), (35, code)]), [])
+        self.assertEqual(self.runs([1, 180], [(4, code), (200, "Security review: 1 findings")]), [])
+
+    def test_a_thread_of_a_summary_answered_on_the_pr_does_not_answer_a_later_one(self):
+        bot = user("github-actions[bot]", bot=True)
+        inline = [{"id": 1, "user": bot, "body": "x", "created_at": "2026-01-01T00:00:01Z"}]
+        threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}]
+        comments = [
+            {"user": bot, "body": "1 `ask:`, 0 `IMO:`, 0 `nits:`", "created_at": "2026-01-01T00:00:02Z"},
+            {"user": user("me"), "body": "fixed", "created_at": "2026-01-01T00:00:10Z"},
+            {"user": bot, "body": "Security review: 1 findings", "created_at": "2026-01-01T00:05:00Z"},
+        ]
+        self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=comments)), 1)
+
+    def test_a_summary_left_from_an_earlier_push_is_compared_with_its_own_threads(self):
+        summaries = [(3, "Security review: 1 findings"), (30, "2 `ask:`, 0 `IMO:`, 0 `nits:`"), (300, "2 `ask:`, 0 `IMO:`, 0 `nits:`")]
+        self.assertEqual(self.runs([1, 25, 26], summaries), [
+            "bot summary (github-actions[bot]) reports 2 finding(s) in all, 0 answered inline: 2 `ask:`, 0 `IMO:`, 0 `nits:`",
+        ])
+        self.assertEqual(self.runs([1, 280, 290], summaries), [])
+
+    def test_summaries_within_the_run_window_of_each_other_are_one_push(self):
+        code = "2 `ask:`, 0 `IMO:`, 0 `nits:`"
+        self.assertEqual(self.runs([1, 2], [(3, code), (63, "Security review: 1 findings")]), [
+            f"bot summary (github-actions[bot]) reports 3 finding(s) in all, 2 answered inline: {code}",
+            "bot summary (github-actions[bot]) reports 3 finding(s) in all, 2 answered inline: Security review: 1 findings",
+        ])
+        self.assertEqual(self.runs([1, 2], [(3, code), (64, "Security review: 1 findings")]), [
+            "bot summary (github-actions[bot]) reports 1 finding(s) in all, 0 answered inline: Security review: 1 findings",
+        ])
+
+    def test_pushes_are_split_in_time_order(self):
+        summaries = [(3, "Security review: 2 findings"), (300, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]
+        self.assertEqual(self.runs([1, 2, 290], summaries), [])
+        self.assertEqual(self.runs([1, 295], [(3, "Security review: 2 findings"), (300, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]), [
+            "bot summary (github-actions[bot]) reports 2 finding(s) in all, 1 answered inline: Security review: 2 findings",
+        ])
+        code = "1 `ask:`, 0 `IMO:`, 0 `nits:`"
+        self.assertEqual(self.runs([95, 96], [(1, code), (100, "Security review: 2 findings"), (400, code)]), [
+            f"bot summary (github-actions[bot]) reports 1 finding(s) in all, 0 answered inline: {code}",
+        ])
+
+    def test_a_later_bot_comment_in_an_old_thread_does_not_move_it(self):
+        self.assertEqual(len(self.runs([1], [(2, "Found 1 findings"), (300, "Found 1 findings")], replies=[(0, 290)])), 1)
+
+    def test_other_bots_count_every_answered_thread(self):
+        self.assertEqual(self.runs([1, 2, 280], [(3, "Found 2 findings"), (300, "Found 3 findings")], bot="rabbit[bot]"), [])
+        self.assertEqual(len(self.runs([1, 2], [(3, "Found 2 findings"), (300, "Found 3 findings")], bot="rabbit[bot]")), 1)
+        self.assertEqual(len(self.runs([1, 2, 280], [(3, "1 `ask:`, 1 `IMO:`, 0 `nits:`"), (300, "Found 3 findings")], bot="rabbit[bot]")), 2)
+
+    def test_a_resolved_thread_without_its_comments_does_not_crash(self):
+        threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [99]}]
+        self.assertEqual(self.items(threads=threads), [])
 
 
 class ResolvePr(unittest.TestCase):
