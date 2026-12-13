@@ -174,7 +174,7 @@ gh pr comment <番号> --body "@dependabot rebase"  # Dependabot にブランチ
 
 原則 **`gh pr update-branch`**。GitHub 側で base をマージするだけで bot は動かず、PR 番号・コメント・auto-merge 設定がそのまま残る。増えるマージコミットは squash マージで消えるので main は汚れない。
 
-**`@dependabot rebase` は PR を消すことがある。** Dependabot はブランチをゼロから作り直し、依存を再解決する。PR 作成後にその依存の新バージョンが出ていると「Looks like these dependencies are updatable in another way, so this is no longer needed」で PR を Close し、別番号で新 PR を開く。旧 PR に付けたコメント・承認・auto-merge は全部置き去りになり、判定からやり直し。動きの速いパッケージやグループ PR では起きる前提で考える（実例: example-server 2026-08-26、#201 → #202）。
+**`@dependabot rebase` は PR を消すことがある。** Dependabot はブランチをゼロから作り直し、依存を再解決する。PR 作成後にその依存の新バージョンが出ていると「Looks like these dependencies are updatable in another way, so this is no longer needed」で PR を Close し、別番号で新 PR を開く。旧 PR に付けたコメント・承認・auto-merge は全部置き去りになり、判定からやり直し。動きの速いパッケージやグループ PR では起きる前提で考える。
 
 `@dependabot rebase` を使うのは、新バージョンの再解決をあえて望むとき、または `CONFLICTING` で merge では解決できないときだけ。Renovate は `@renovatebot rebase`（または PR body の rebase チェックボックス）が同じ位置づけ。
 
