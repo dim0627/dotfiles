@@ -41,10 +41,13 @@ import time
 from datetime import datetime
 
 THREADS_QUERY = """
-query($owner: String!, $repo: String!, $number: Int!) {
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) { nodes { isResolved path line comments(first: 100) { nodes { databaseId } } } }
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved path line comments(first: 100) { nodes { databaseId } } }
+      }
     }
   }
 }
@@ -197,9 +200,14 @@ def review_threads(repo, number):
         if "HTTP 404" not in e.stderr:
             raise
         owner, name = repo.split("/")
-        data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"]))
-        nodes = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-        return [(t["isResolved"], t["path"], t["line"], [c["databaseId"] for c in t["comments"]["nodes"]]) for t in nodes]
+        threads, after = [], []
+        while True:
+            data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"] + after))
+            page = data["data"]["repository"]["pullRequest"]["reviewThreads"]
+            threads += [(t["isResolved"], t["path"], t["line"], [c["databaseId"] for c in t["comments"]["nodes"]]) for t in page["nodes"]]
+            if not page["pageInfo"]["hasNextPage"]:
+                return threads
+            after = ["-f", f"after={page['pageInfo']['endCursor']}"]
 
 
 def open_items(repo, number):
