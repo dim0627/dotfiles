@@ -10,9 +10,8 @@ Open feedback:
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
-  findings live only in a summary. A thread counts for the summary of each kind
-  that follows it (after that kind's previous summary), because the bot posts a
-  run's threads before the run's summary and counts only that run's findings
+  findings live only in a summary. For a bot in RUN_SCOPED_BOTS, only the threads
+  of those summaries' own runs count
 
 --wait first waits (up to WAIT_LIMIT_SECONDS) for every review check to finish (a
 check whose name contains a word in REVIEW_WORDS), because
@@ -41,6 +40,12 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+
+# Bots seen to post each run's threads a few seconds before that run's summary, in a new comment that counts
+# only that run's findings. A thread answers the summary that comes next, so threads answered for an earlier
+# run, or for the other kind of review, do not hide findings that live only in a later summary. Other bots
+# may count findings cumulatively, so every thread they opened and that was answered counts.
+RUN_SCOPED_BOTS = {"github-actions[bot]"}
 
 THREADS_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -224,7 +229,9 @@ def open_items(repo, number):
         logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
         if resolved or author in logins:
-            answered_threads_by.setdefault(opener, []).append(comments[0].get("created_at") or "")
+            # The bot's last comment, so a finding repeated in an old thread counts for the run that repeated it.
+            at = max((c.get("created_at") or "" for c, who in zip(comments, logins) if who == opener), default="")
+            answered_threads_by.setdefault(opener, []).append(at)
             continue
         items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
@@ -242,7 +249,7 @@ def open_items(repo, number):
     author_times = [c["at"] for c in conversation if c["login"] == author and c["body"].strip()]
 
     latest_bot_summary = {}
-    summary_times = {}
+    bot_summary_times = {}
     for c in conversation:
         if c["login"] == author or not c["body"].strip():
             continue
@@ -250,22 +257,24 @@ def open_items(repo, number):
             found = finding_count(c["body"])
             if found:
                 latest_bot_summary[(c["login"], found[0])] = (found[1], c)
-                summary_times.setdefault((c["login"], found[0]), []).append(c["at"])
+                bot_summary_times.setdefault(c["login"], []).append(c["at"])
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
 
     # Answered threads are counted per bot, not per kind, so compare them with the bot's total.
-    # A run posts its threads, then its summary, and counts only that run's findings: a thread answers the
-    # summary of its kind that follows it, so threads answered for an earlier run do not hide a later one.
     totals = {}
-    for (bot, kind), (count, c) in latest_bot_summary.items():
+    for (bot, _), (count, c) in latest_bot_summary.items():
         if count and not any(t > c["at"] for t in author_times):
-            previous = max((t for t in summary_times[(bot, kind)] if t < c["at"]), default="")
-            total, summaries, windows = totals.get(bot, (0, [], []))
-            totals[bot] = (total + count, summaries + [c], windows + [(previous, c["at"])])
-    for bot, (total, unreplied, windows) in totals.items():
-        answered = sum(1 for t in answered_threads_by.get(bot, []) if any(lo < t <= hi for lo, hi in windows))
+            total, summaries = totals.get(bot, (0, []))
+            totals[bot] = (total + count, summaries + [c])
+    for bot, (total, unreplied) in totals.items():
+        threads = answered_threads_by.get(bot, [])
+        if bot in RUN_SCOPED_BOTS:
+            counted = {c["at"] for c in unreplied}
+            answered = sum(1 for t in threads if min((s for s in bot_summary_times[bot] if s >= t), default=None) in counted)
+        else:
+            answered = len(threads)
         for c in unreplied:
             if total > answered:
                 items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
