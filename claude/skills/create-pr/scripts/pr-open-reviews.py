@@ -43,8 +43,9 @@ from datetime import datetime, timedelta
 
 # Bots seen to post each run's threads just before that run's summary, in a new comment that counts only that
 # run's findings. The code and security runs of one push overlap, and the next push's runs come minutes later,
-# so a thread answers the summaries posted within RUN_WINDOW after it: threads answered for an earlier push do
-# not hide findings that live only in a later summary. Other bots may count findings cumulatively, so every
+# so a thread answers the summaries posted within RUN_WINDOW after it, and each push's summaries are compared
+# with their own threads: threads answered for an earlier push do not hide findings that live only in a later
+# summary. Other bots may count findings cumulatively, so every
 # thread they opened and that was answered counts.
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
@@ -128,6 +129,17 @@ def finding_count(body):
             return "labels", sum(int(g) for g in m.groups())
     m = re.search(r"\b(\d+)\s+findings?\b", body, re.IGNORECASE)
     return ("findings", int(m.group(1))) if m else None
+
+
+def push_groups(summaries):
+    """(count, comment) pairs split into the runs of one push: summaries within RUN_WINDOW of the previous one."""
+    groups = []
+    for pair in sorted(summaries, key=lambda p: p[1]["at"]):
+        if groups and parse_time(pair[1]["at"]) - parse_time(groups[-1][-1][1]["at"]) <= RUN_WINDOW:
+            groups[-1].append(pair)
+        else:
+            groups.append([pair])
+    return groups
 
 
 def short(body):
@@ -261,21 +273,23 @@ def open_items(repo, number):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
 
     # Answered threads are counted per bot, not per kind, so compare them with the bot's total.
-    totals = {}
+    unreplied_by = {}
     for (bot, _), (count, c) in latest_bot_summary.items():
         if count and not any(t > c["at"] for t in author_times):
-            total, summaries = totals.get(bot, (0, []))
-            totals[bot] = (total + count, summaries + [c])
-    for bot, (total, unreplied) in totals.items():
+            unreplied_by.setdefault(bot, []).append((count, c))
+    for bot, unreplied in unreplied_by.items():
         threads = answered_threads_by.get(bot, [])
-        if bot in RUN_SCOPED_BOTS:
-            counted = [parse_time(c["at"]) for c in unreplied]
-            answered = sum(1 for t in threads if any(timedelta(0) <= at - parse_time(t) <= RUN_WINDOW for at in counted))
-        else:
-            answered = len(threads)
-        for c in unreplied:
-            if total > answered:
-                items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
+        groups = push_groups(unreplied) if bot in RUN_SCOPED_BOTS else [unreplied]
+        for group in groups:
+            total = sum(count for count, _ in group)
+            if bot in RUN_SCOPED_BOTS:
+                times = [parse_time(c["at"]) for _, c in group]
+                answered = sum(1 for t in threads if any(timedelta(0) <= at - parse_time(t) <= RUN_WINDOW for at in times))
+            else:
+                answered = len(threads)
+            for _, c in group:
+                if total > answered:
+                    items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
     return pull["html_url"], items
 
 
