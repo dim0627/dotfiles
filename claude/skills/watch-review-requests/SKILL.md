@@ -10,6 +10,7 @@ user-invocable: true
 
 - 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で1時間ごとの予定を作る。prompt は「`watch-review-requests` スキルで1回見回って。リポジトリは `<owner>/<repo>`」（リポジトリを指定されなければ、「。リポジトリは…」を付けない）
   - 見つかった予定の prompt のリポジトリが今回頼まれたものと違えば、新しく作らず `mcp__claude-code-remote__update_trigger` で prompt のリポジトリを足す。その回も、足した後の予定のリポジトリ全部を見回る
+  - リポジトリを指定されず、予定がもうあれば、予定は変えない。その回も予定の prompt のリポジトリを見回る（次の回からと範囲をそろえる）
 
 - 引数: 見るリポジトリ（`<owner>/<repo>`）。複数ならスペースで区切る。無ければ、自分が見られる全部のリポジトリから探す
 - このセッションは子を作って片づけるだけで、PR の中身は読まない。レビューは子が `review-pr` で回し、ユーザーは子と話して送るかを答える

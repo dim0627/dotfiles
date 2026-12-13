@@ -206,7 +206,7 @@ class OpenItems(unittest.TestCase):
 
     def test_threads_answered_for_one_kind_do_not_hide_the_other(self):
         bot = user("github-actions[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "a"}, {"id": 2, "user": bot, "body": "b"}, {"id": 3, "user": user("me"), "body": "ok"}]
+        inline = [{"id": 1, "user": bot, "body": "a", "created_at": "2026-01-01T00:00:00Z"}, {"id": 2, "user": bot, "body": "b", "created_at": "2026-01-01T00:00:00Z"}, {"id": 3, "user": user("me"), "body": "ok"}]
         threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}, {"resolved": False, "path": "b.py", "line": 2, "comment_ids": [2, 3]}]
         comments = [
             {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
@@ -219,7 +219,7 @@ class OpenItems(unittest.TestCase):
 
     def test_a_summary_answered_on_the_pr_leaves_the_total(self):
         bot = user("github-actions[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "a"}]
+        inline = [{"id": 1, "user": bot, "body": "a", "created_at": "2026-01-01T00:00:00Z"}]
         threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}]
         comments = [
             {"user": bot, "body": "Security review: 2 findings", "created_at": "2026-01-01T00:00:01Z"},
@@ -246,12 +246,36 @@ class OpenItems(unittest.TestCase):
 
     def test_bot_summary_counted_against_answered_threads(self):
         bot = user("rabbit[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "x"}, {"id": 2, "user": user("me"), "body": "fixed"}]
+        inline = [{"id": 1, "user": bot, "body": "x", "created_at": "2026-01-01T00:00:00Z"}, {"id": 2, "user": user("me"), "body": "fixed"}]
         threads = [{"resolved": False, "path": "a.py", "line": 1, "comment_ids": [1, 2]}]
         one = [{"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=one), [])
         two = [{"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=two)), 1)
+
+    def runs(self, thread_times, summaries):
+        bot = user("rabbit[bot]", bot=True)
+        inline = [{"id": i, "user": bot, "body": "x", "created_at": f"2026-01-01T00:00:{t:02d}Z"} for i, t in enumerate(thread_times)]
+        threads = [{"resolved": True, "path": "a.py", "line": i, "comment_ids": [i]} for i in range(len(thread_times))]
+        comments = [{"user": bot, "body": body, "created_at": f"2026-01-01T00:00:{t:02d}Z"} for t, body in summaries]
+        return self.items(threads=threads, inline=inline, issue_comments=comments)
+
+    def test_threads_answered_for_an_earlier_run_do_not_answer_the_latest_summary(self):
+        self.assertEqual(self.runs([1], [(2, "Found 1 findings"), (10, "Found 1 findings")]), [
+            "bot summary (rabbit[bot]) reports 1 finding(s) in all, 0 answered inline: Found 1 findings",
+        ])
+        self.assertEqual(self.runs([1, 9], [(2, "Found 1 findings"), (10, "Found 1 findings")]), [])
+
+    def test_a_thread_counts_for_the_summary_that_follows_it(self):
+        self.assertEqual(self.runs([10], [(2, "Found 1 findings"), (10, "Found 1 findings")]), [])
+        self.assertEqual(len(self.runs([2], [(2, "Found 1 findings"), (10, "Found 1 findings")])), 1)
+        self.assertEqual(len(self.runs([11], [(2, "Found 1 findings"), (10, "Found 1 findings")])), 1)
+
+    def test_an_older_summary_of_another_kind_does_not_widen_the_run(self):
+        summaries = [(0, "Security review: 0 findings"), (2, "1 `ask:`, 0 `IMO:`, 0 `nits:`"), (10, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]
+        self.assertEqual(len(self.runs([1], summaries)), 1)
+        between = [(2, "1 `ask:`, 0 `IMO:`, 0 `nits:`"), (6, "Security review: 0 findings"), (10, "1 `ask:`, 0 `IMO:`, 0 `nits:`")]
+        self.assertEqual(self.runs([5], between), [])
 
 
 class ResolvePr(unittest.TestCase):
