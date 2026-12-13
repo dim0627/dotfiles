@@ -45,10 +45,12 @@ from datetime import datetime, timedelta
 # run's findings. The code and security runs of one push overlap, and the next push's runs come minutes later,
 # so a thread answers the summaries posted within RUN_WINDOW after it, and each push's summaries are compared
 # with their own threads: threads answered for an earlier push do not hide findings that live only in a later
-# summary. Other bots may count findings cumulatively, so every
-# thread they opened and that was answered counts.
+# summary. A thread that opens with a code review label answers no push whose code review summary was replied
+# to or replaced, so it hides no security finding there. Other bots may count findings
+# cumulatively, so every thread they opened and that was answered counts.
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
+LABEL_THREAD = re.compile(r"(ask|imo|nits?):", re.IGNORECASE)
 
 THREADS_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -243,7 +245,7 @@ def open_items(repo, number):
         logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
         if resolved or author in logins:
-            answered_threads_by.setdefault(opener, []).append(comments[0].get("created_at") if comments else None)
+            answered_threads_by.setdefault(opener, []).append((comments[0].get("created_at"), comments[0]["body"]) if comments else (None, ""))
             continue
         items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
@@ -284,7 +286,10 @@ def open_items(repo, number):
             total = sum(count for count, _ in group)
             if bot in RUN_SCOPED_BOTS:
                 times = [parse_time(c["at"]) for _, c in group]
-                answered = sum(1 for t in threads if any(timedelta(0) <= at - parse_time(t) <= RUN_WINDOW for at in times))
+                has_labels = any(finding_count(c["body"])[0] == "labels" for _, c in group)
+                answered = sum(1 for t, body in threads
+                               if any(timedelta(0) <= at - parse_time(t) <= RUN_WINDOW for at in times)
+                               and (has_labels or not LABEL_THREAD.match(body)))
             else:
                 answered = len(threads)
             for _, c in group:
