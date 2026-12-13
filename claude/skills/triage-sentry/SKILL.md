@@ -27,7 +27,7 @@ allowed-tools: mcp__sentry__*, Bash(grep*), Bash(git remote*), Bash(git log*), R
 
 **リポジトリ名と Sentry プロジェクト名は別物として扱う。** monorepo なら 1 リポジトリが web / api など複数の Sentry プロジェクトに跨るのが普通で、命名規則もプロジェクトごとにバラバラ（区切り文字の有無、`api-` 前置と後置の混在など）。**複数プロジェクトを許容し、実測した一覧の中から選ぶ。**
 
-以下の順で解決し、確定した時点で打ち切る。
+以下の順で解決する。1-a と 1-b は毎回流し、1-c は候補が絞れないときだけ使う。
 
 **1-a. リポジトリ内の Sentry ビルドプラグイン設定から抽出（最も確実）**
 
@@ -42,7 +42,7 @@ grep -rnE --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exc
 `SENTRY_DSN` があるかを確認する。DSN が見つかったアプリのうち、1-a で project が取れていないものがあれば、下のスラッグの突き合わせで補う。1-a で何も見つからなかったときも、突き合わせで探す:
 
 ```bash
-grep -rnE --exclude-dir=node_modules --exclude-dir=.git 'SENTRY_DSN' . | head
+grep -rlE --exclude-dir=node_modules --exclude-dir=.git 'SENTRY_DSN' .
 ```
 
 DSN 末尾の数値はプロジェクト ID だが、`find_projects` はスラッグしか返さないため DSN からプロジェクト名は逆引きできない。**DSN の存在は「このアプリも Sentry に送っている」という根拠としてのみ使う**（＝プロジェクトを 1 つ見落としているサイン）。
