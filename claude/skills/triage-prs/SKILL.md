@@ -142,7 +142,7 @@ gh pr view {number} --json comments --jq '.comments[] | {author: .author.login, 
 - 自分自身のコメント
 - resolved 済みスレッド。resolve の状態は REST の comments に無いので、`~/.claude/skills/create-pr/references/cloud-rest.md` の「行へのコメントのスレッドと resolve の状態」の形で取る
 - 通知系 bot（github-actions, circleci, vercel, netlify, dependabot, renovate）
-- 自分が返信済みのスレッド。スレッド（`in_reply_to_id` が同じコメントの並び）の最後のコメントが自分のものなら返信済み。自分の返信の後にレビュアーがまた書いたスレッドは残す
+- 自分が返信済みのスレッド。スレッド（最初のコメントと、`in_reply_to_id` がその id のコメントの並び）のうち、`created_at` が最後のコメントが自分のものなら返信済み。自分の返信の後にレビュアーがまた書いたスレッドは残す
 
 以下は対象に含める:
 - コードレビュー bot（coderabbitai, sonarcloud, codacy 等）

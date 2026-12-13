@@ -55,7 +55,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
 2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`behind` は、ほかの4つがそろっていればここでそろったとみなし、下の「そろったら」の最初で取り込む。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
-3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo} --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
+3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R <owner>/<repo> --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
 4. 最後のコミットに対する Approve があり、Changes requested が残っていない
     - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う

@@ -222,7 +222,7 @@ def open_items(repo, number):
         logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
         if resolved or author in logins:
-            answered_threads_by.setdefault(opener, []).append(comments[0].get("created_at") or "" if comments else "")
+            answered_threads_by[opener] = answered_threads_by.get(opener, 0) + 1
             continue
         items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
@@ -240,7 +240,6 @@ def open_items(repo, number):
     author_times = [c["at"] for c in conversation if c["login"] == author and c["body"].strip()]
 
     latest_bot_summary = {}
-    bot_summary_times = {}
     for c in conversation:
         if c["login"] == author or not c["body"].strip():
             continue
@@ -248,7 +247,6 @@ def open_items(repo, number):
             found = finding_count(c["body"])
             if found:
                 latest_bot_summary[(c["login"], found[0])] = (found[1], c)
-                bot_summary_times.setdefault(c["login"], []).append(c["at"])
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
@@ -260,10 +258,7 @@ def open_items(repo, number):
             total, summaries = totals.get(bot, (0, []))
             totals[bot] = (total + count, summaries + [c])
     for bot, (total, unreplied) in totals.items():
-        # Threads answered for an earlier run of the bot do not answer the findings of its latest run.
-        latest_run = min(c["at"] for (b, _), (_, c) in latest_bot_summary.items() if b == bot)
-        earlier = [t for t in bot_summary_times[bot] if t < latest_run]
-        answered = sum(1 for t in answered_threads_by.get(bot, []) if not earlier or t > max(earlier))
+        answered = answered_threads_by.get(bot, 0)
         for c in unreplied:
             if total > answered:
                 items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")

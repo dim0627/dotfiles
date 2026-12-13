@@ -117,6 +117,8 @@ class ReviewThreads(unittest.TestCase):
         def run(args):
             joined = " ".join(args)
             calls.append(joined)
+            if len(calls) > 5:
+                raise AssertionError("did not stop paging")
             if joined.startswith("api repos/o/r/pulls/1/ccr"):
                 raise por.GhError("gh api ...: HTTP 404", "gh: Not Found (HTTP 404)")
             if "after=c1" in joined:
@@ -247,38 +249,6 @@ class OpenItems(unittest.TestCase):
         self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=one), [])
         two = [{"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:01Z"}]
         self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=two)), 1)
-
-
-    def test_threads_answered_for_an_earlier_run_do_not_answer_the_latest_summary(self):
-        bot = user("rabbit[bot]", bot=True)
-        inline = [
-            {"id": 1, "user": bot, "body": "old a", "created_at": "2026-01-01T00:00:01Z"},
-            {"id": 2, "user": bot, "body": "old b", "created_at": "2026-01-01T00:00:01Z"},
-            {"id": 3, "user": bot, "body": "new", "created_at": "2026-01-01T00:00:05Z"},
-        ]
-        threads = [
-            {"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]},
-            {"resolved": True, "path": "a.py", "line": 2, "comment_ids": [2]},
-            {"resolved": True, "path": "b.py", "line": 3, "comment_ids": [3]},
-        ]
-        first = {"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:02Z"}
-        second = {"user": bot, "body": "Found 2 findings", "created_at": "2026-01-01T00:00:04Z"}
-        self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=[first, second]), [
-            "bot summary (rabbit[bot]) reports 2 finding(s) in all, 1 answered inline: Found 2 findings",
-        ])
-        newest = {"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:04Z"}
-        self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=[first, newest]), [])
-        self.assertEqual(self.items(threads=threads, inline=inline, issue_comments=[second]), [])
-
-    def test_a_thread_opened_at_the_earlier_summary_time_is_not_counted(self):
-        bot = user("rabbit[bot]", bot=True)
-        inline = [{"id": 1, "user": bot, "body": "x", "created_at": "2026-01-01T00:00:02Z"}]
-        threads = [{"resolved": True, "path": "a.py", "line": 1, "comment_ids": [1]}]
-        comments = [
-            {"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:02Z"},
-            {"user": bot, "body": "Found 1 findings", "created_at": "2026-01-01T00:00:04Z"},
-        ]
-        self.assertEqual(len(self.items(threads=threads, inline=inline, issue_comments=comments)), 1)
 
 
 class ResolvePr(unittest.TestCase):
