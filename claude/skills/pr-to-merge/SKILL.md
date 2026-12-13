@@ -68,7 +68,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
-    - ただし、Approve の後のコミットが base を取り込むマージだけで、コンフリクトを手で解いていないなら、その Approve も数える。PR のリポジトリの clone の中で `bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら取り込みだけ。1 なら数えない（確かめられなかったときも 1 になる。git 2.38 以上が要る）
+    - ただし、Approve の後のコミットが base を取り込むマージだけで、コンフリクトを手で解いていないなら、その Approve も数える。`origin` が PR の base のリポジトリを指す clone の中で `bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら取り込みだけ。1 なら数えない（確かめられなかったときも 1 になる。git 2.38 以上が要り、浅い clone では取り込みだけでも 1 になる）。スクリプトを直したら `scripts/test-approval-still-covers.sh` を流す
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
     - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
         - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
