@@ -1,6 +1,6 @@
 ---
 name: pr-to-merge
-description: Open の自分の PR 1本を、マージまで進める。起動するたびに PR の今の状態を読み、CI・コンフリクト・返信していない指摘を片づけ、条件がそろえばマージする。誰かの番になったら止まって報告する。「この PR 進めて」「マージまで持っていって」で起動。PR を作るところ（`implement-to-pr`）は扱わない。
+description: Open の自分の PR 1本を、マージまで進める。CI・コンフリクト・返信していない指摘を片づけ、条件がそろえばマージし、誰かの番になったら止まる。「この PR 進めて」「マージまで持っていって」で起動。PR を作るところ（`implement-to-pr`）は扱わない。
 user-invocable: true
 ---
 
@@ -10,26 +10,18 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 - 入力: PR の番号か URL。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
 - 出口: PR がマージされた状態。または、誰かの番で止まって報告した状態
-- 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない（下の、自分の書き込みの id を照らす判定だけは例外）。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
+- 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない（通知を受けたときに、自分の書き込みの id を照らす判定だけは例外）。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
 - `gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr`・`gh run`・GraphQL を断る。下のコマンドの REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）
-- PR の購読（`subscribe_pr_activity`）の通知で起こされたら、通知を起きるきっかけとしてだけ使い、手順1から回す
-    - 通知の種類で回すものを選ばない。PR が閉じられた・ほかの人が push した、のような想定していない通知を捨てて止まらないため
-    - 手順1に入らずに何もせず終わるのは、次の2つだけ。ほかの通知（自分が出したレビュー依頼の通知も）は回り直してよく、同じ報告が重なるのは許す
-        - CI の通知（`check_run`・`check_suite`）で、`head_sha` が 今引いた PR の `head.sha` と違う。push の前の head の CI が、止められて失敗になったものなど。人のレビューやコメントは、古い head に付いたものでも回す
-        - 通知のコメントの数値の `id` が、この会話の中で自分の書き込み（返信・コメント）が返した数値の `id` と同じ。書き込みは `gh api ... --jq .id` で送って id を控える。送り主の login では見分けない。ユーザー本人やほかのセッションも同じ login で書くため
+- PR の購読（`subscribe_pr_activity`）の通知で起こされたら、`~/.claude/skills/pr-to-merge/references/notifications.md` で、手順1から回すか何もせず終わるかを決める
 
 ## 1. 状態を読む
 
-- クラウドのセッションなら、最初にスキルの置き場（dotfiles の clone）を最新にする（手元の dotfiles はユーザーの作業コピーなので触らない）: `d=$(readlink -f ~/.claude/skills/pr-to-merge) && [ "$(git -C "$d" branch --show-current)" = main ] && git -C "$d" pull -q --ff-only`。失敗したら（clone でない・main 以外のブランチ・ネットワーク・手元の変更）報告に1行書いて先へ進む。dotfiles 自身の PR を回すと clone が PR のブランチにいて、pull しても main のルールは届かないため
-    - 長く生きるセッションは、作られたときの写しを読み続け、後で入ったルールが届かない。このスキルの本文はもう読み込まれているので、変わった分はこの起動の後で読む部品のスキル（`address-review` など）と、次の起動から効く。CLAUDE.md はセッションの開始時にしか読まれないので、変わってもこのセッションには届かない
+- クラウドのセッションなら、最初に `~/.claude/skills/pr-to-merge/references/cloud-session.md` の2つ（スキルの置き場を最新にする・セッションのタイトルを付ける）を済ませる。タイトルは PR を読んでから付ける
 - PR: `gh api repos/{owner}/{repo}/pulls/<番号>`（`state`・`merged`・`draft`・`mergeable`・`mergeable_state`・`head.sha`・`head.ref`・`base.ref`・`title`・`body`）
 - CI: REST の表の「CI を読む」で、`head.sha` の check-run と commit status
 - 指摘: `python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R {owner}/{repo}`
 
 - `merged` が true か `state` が `closed` なら、そう報告して終わる
-- クラウドのセッションで動いているなら、セッションのタイトルを `PR #<番号> <日本語の一言>` に付け直す（例 `PR #123 招待の期限切れ`）。一言は PR のタイトルから作る。セッションの一覧で、何の作業か思い出せるようにするため
-    - `mcp__claude-code-remote__get_session` を引数なしで呼んで自分の session id とタイトルを取り、`mcp__claude-code-remote__set_session_title` で付ける
-    - タイトルがもうこの PR の番号でこの形なら付け直さない（別の番号の `PR #` なら付け直す）。ツールが無い環境（手元の CLI）と、1つのセッションでほかの作業も回しているとき（複数の PR を順に回す親など）は飛ばす
 - 直すことになったら、その前に PR のブランチを手元で最新にする（`git fetch origin <head.ref>` → `git checkout <head.ref>` → `git merge --ff-only FETCH_HEAD`）
 
 **完了条件**: CI・コンフリクト（`mergeable`・`mergeable_state`）・返信していない指摘・Approve・順番の縛り（手順3の条件5）の5つそれぞれについて、今の値が分かっている。
