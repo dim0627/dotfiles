@@ -57,7 +57,7 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
         - 設計の文書だけの PR（手順1で何も流さなかった）は、仕上げを立てない
     - 両方が戻ったら、判定のサブエージェントを立てる。`references/judge.md` の手順で、ブリーフと仕上げの結果（設計の文書だけの PR なら、そう書いた1行）から判定と置く指摘を決める。本体の `review-code` の結果そのものは渡さない。仕上げが落とした指摘が戻ってくるため
     - 手順3で下書きを置き、手順5で報告して止まる
-5. 送った後に、自分が `requested_reviewers` に戻っている → 再レビュー
+5. 送った後に、自分が `requested_reviewers` に戻っている、またはユーザーがもう一度読むよう頼んだ → 再レビュー
     - GitHub は、レビューを送った人を `requested_reviewers` から外す。そこに戻っているのは、作者がもう一度頼んだということ
     - 本体が `references/re-review.md` の手順3の `review-code` を、PR 全体の差分に流す。チェックアウトは下の「本体のチェックアウト」
     - 再レビューのサブエージェントを1つ立て、`review-code` の結果を全文で渡す。`references/re-review.md` の手順で、前回の指摘ごとの結果と新しい指摘を出す
