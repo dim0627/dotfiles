@@ -2,7 +2,7 @@
 name: guide-pr
 description: 大きい自分のPRの本文の先頭に、どのコミットをどう読めばよいかを示すレビュアー向けのガイドを置く。「レビュアー向けの注釈を本文に」「読み方ガイド付けて」で起動。
 user-invocable: true
-allowed-tools: Bash(gh pr view*), Bash(gh pr edit*), Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git fetch*), Read, Write
+allowed-tools: Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git fetch*), Read, Write
 ---
 
 # guide-pr
@@ -13,14 +13,17 @@ allowed-tools: Bash(gh pr view*), Bash(gh pr edit*), Bash(gh api *), Bash(git lo
 
 ## 入力
 
-PRのURLか番号。無ければカレントブランチのPR（`gh pr view`）を対象にする。
+PRのURLか番号。無ければ、REST の表の「今のブランチの PR を引く」で引いたPRを対象にする。
+
+`gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr` と GraphQL を断るため。下にない REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）。`{owner}/{repo}` は PR のリポジトリ、`<N>` は PR の番号。一覧は `per_page=100&page=<p>` で、100件未満のページまで読む。
 
 ## 手順
 
 ### 1. レビュアーに見えるコミットを集める
 
 ```bash
-gh pr view <PR> --json number,url,baseRefName,headRefName,body,commits,changedFiles
+gh api repos/{owner}/{repo}/pulls/<N> --jq '{url: .html_url, number, head_sha: .head.sha, head_ref: .head.ref, base_ref: .base.ref, title, body, author: .user.login, changed_files}'
+gh api "repos/{owner}/{repo}/pulls/<N>/commits?per_page=100&page=<p>" --jq '.[] | {sha: .sha[0:9], subject: (.commit.message | split("\n")[0])}'
 git fetch origin
 git log --no-merges --reverse --format='%h %s' origin/<base>..origin/<head>
 git show --stat --format='' <sha> | tail -1   # コミットごとの規模
@@ -60,7 +63,7 @@ PR本文の言語で書く（チームのPRが英語なら英語）。置くの�
 > - [<sha>](<link>): <何をしたか、どこを見てほしいか>
 ````
 
-- 1行目は、全体の規模と、大半が機械的だという主張。数は `changedFiles` と手順1の数で書く。「N本だけ読めばよい」のような数は、数えたときだけ書く
+- 1行目は、全体の規模と、大半が機械的だという主張。数は `changed_files` と手順1の数で書く。「N本だけ読めばよい」のような数は、数えたときだけ書く
 - 各項目は、コミットへのリンク、規模、何をしたか。じっくり読む項目には、何を見てほしいかを添える
 - テストの期待値を変えたコミットは、何が変わったかと、それが受け入れた違いのどれに当たるかを書く
 - 本文の別の場所に古いガイドがあれば消し、先頭の1つだけにする
@@ -69,9 +72,9 @@ PR本文の言語で書く（チームのPRが英語なら英語）。置くの�
 
 ### 4. 本文を更新する
 
-書き込む直前に `gh pr view <PR> --json body --jq .body` で本文を取り直し、その先頭にガイドを足して `gh pr edit <PR> --body-file <file>` で書き込む。ガイド以外の節は取り直したまま残す。レビュアーや他のセッションが本文を書き換えている場合があるから。
+書き込む直前に `gh api repos/{owner}/{repo}/pulls/<N> --jq .body` で本文を取り直し、その先頭にガイドを足して `gh api -X PATCH repos/{owner}/{repo}/pulls/<N> -F body=@<file>` で書き込む。ガイド以外の節は取り直したまま残す。レビュアーや他のセッションが本文を書き換えている場合があるから。
 
-**完了条件**: `gh pr view <PR> --json body` の先頭がガイドになっている。
+**完了条件**: `gh api repos/{owner}/{repo}/pulls/<N> --jq .body` の先頭がガイドになっている。
 
 ## あとから push したとき
 

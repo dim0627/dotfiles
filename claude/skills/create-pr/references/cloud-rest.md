@@ -12,6 +12,10 @@
 - 今のブランチの PR を引く: `gh api "repos/O/R/pulls?head=O:<branch>&state=all" --jq '.[0].number'`（`head=` の `O` は owner だけ）
   - ブランチ名が空（ブランチに乗っていない）なら打たない。`head=O:` は絞り込みが無視され、ほかの PR が返る
   - 何も出なければ、そのブランチの PR は無い
+- PR のコミット（`gh pr view --json commits`）: `gh api "repos/O/R/pulls/N/commits?per_page=100&page=<p>" --jq '.[] | {sha: .sha[0:9], subject: (.commit.message | split("\n")[0])}'`。250件までしか返らない
+- PR のファイル（`gh pr view --json files`）: `gh api "repos/O/R/pulls/N/files?per_page=100&page=<p>" --jq '.[] | {filename, status, additions, deletions}'`
+- PR の差分（`gh pr diff`）: `gh api repos/O/R/pulls/N -H 'Accept: application/vnd.github.diff'`。大きすぎて断られたら、`git fetch` してから `git diff origin/<base>...origin/<head>`
+- issue を読む（`gh issue view`）: `gh api repos/O/R/issues/N --jq '{title, state, body}'`
 - PR を作る（`gh pr create`）: 本文をファイルに書いてから `gh api -X POST repos/O/R/pulls -f title='<タイトル>' -f head=<branch> -f base=<base> -F body=@<ファイル>`。draft にするときだけ `-F draft=true` を足す
   - `-F body=@<ファイル>` はファイルの中身を送る
 - 本文を書き換える（`gh pr edit --body`）: `gh api -X PATCH repos/O/R/pulls/N -F body=@<ファイル>`。先に今の本文を `--jq .body` で取ってから書き換える

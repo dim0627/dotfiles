@@ -7,6 +7,8 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh api repos*), Bash(g
 
 自分が出したPRを一括トリアージし、ネクストアクションを明確にする。
 
+手元（Mac）のセッションで使う。`gh pr` と GraphQL の項目を使うので、クラウドのセッションでは動かない。
+
 ## 引数
 
 - **引数なし**: 現在リポジトリの自分のPR全件を軽量チェック
