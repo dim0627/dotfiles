@@ -45,8 +45,8 @@ from datetime import datetime, timedelta
 # run's findings. The code and security runs of one push overlap, and the next push's runs come minutes later,
 # so a thread answers the summaries posted within RUN_WINDOW after it, and each push's summaries are compared
 # with their own threads: threads answered for an earlier push do not hide findings that live only in a later
-# summary. A thread that opens with a code review label answers only the code review summary, so it hides no
-# security finding when its own summary was replied to or replaced. Other bots may count findings
+# summary. A thread that opens with a code review label answers no push whose code review summary was replied
+# to or replaced, so it hides no security finding there. Other bots may count findings
 # cumulatively, so every thread they opened and that was answered counts.
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
