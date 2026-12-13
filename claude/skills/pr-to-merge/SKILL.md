@@ -68,7 +68,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
-    - ただし、Approve の後のコミットが base の取り込みだけで、PR 自身の差分が変わっていないなら、その Approve も数える。`bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら変わっていない。1 なら数えない（確かめられなかったときも 1 になる）
+    - ただし、Approve の後のコミットが base を取り込むマージだけで、コンフリクトを手で解いていないなら、その Approve も数える。PR のリポジトリの clone の中で `bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら取り込みだけ。1 なら数えない（確かめられなかったときも 1 になる。git 2.38 以上が要る）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
     - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
         - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
@@ -77,8 +77,8 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 
 そろったら、マージする。
 
-- `mergeable_state` が `behind` なら、先に base を取り込んで（手順2の3と同じコマンド）push し、手順1から回す。新しい head の CI がそろうまでマージしない（CI が走っていれば、手順2の1でこの起動は終わる）。Approve は、取り込みだけなら条件4の `approval-still-covers.sh` で数えたまま残る
-    - 取り込みは1回の起動で1回まで。CI を待つ間に base がまた進んで `behind` に戻ったら、次の起動でもう1回取り込む
+- `mergeable_state` が `behind` なら、先に base を取り込んで（手順2の3と同じコマンド）push し、手順1から回す。新しい head の CI が条件1を満たすまでマージしない。Approve は、取り込みだけなら条件4の `approval-still-covers.sh` で数えたまま残る
+    - 取り込みは1回の起動で1回まで。CI を待つ間に base がまた進んで `behind` に戻ったら、この起動ではマージせず、「base が進んだので次の起動で取り込む」と報告して止まる
 - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md、または依頼文に貼られたその決まり）が聞かずにマージしてよいとしていれば、決まりに書かれた除外に当たらないのを確かめて、そのままマージする。決まりが無いか、依頼文に「マージしてよい」とだけあって除外の条件が分からなければ、5つの結果を並べて見せ、ユーザーの GO を待つ
 - マージの方法（squash など）は決まりに従い、無ければ聞く
 - マージは REST の表の「マージする」で、`sha` を付けて直接する（自動マージを使わない理由も表にある）
