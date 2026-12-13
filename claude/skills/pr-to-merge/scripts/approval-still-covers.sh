@@ -1,18 +1,23 @@
 #!/bin/bash
-# Approve したコミットの後に、PR 自身の差分が変わっていないかを確かめる。
+# Approve したコミットの後に入ったのが、base を取り込むマージだけかを確かめる。
 # 使い方: approval-still-covers.sh <base のブランチ> <Approve の commit_id> <headRefOid>
-# 終了コード 0: 変わっていない（base の取り込みだけ）。1: 変わった、または確かめられなかった。
-# patch-id は index の行と行番号を無視するので、base が同じファイルの別の行を変えても同じになる。
+# 終了コード 0: 取り込みだけ。1: それ以外のコミットがある、手で解いたマージがある、または確かめられなかった。
 set -euo pipefail
+trap 'exit 1' ERR
 base=$1 approved=$2 head=$3
-git fetch -q origin "$base" "$approved" "$head" 2>/dev/null || git fetch -q origin "$base"
-git rev-parse -q --verify "$approved^{commit}" >/dev/null || exit 1
-git rev-parse -q --verify "$head^{commit}" >/dev/null || exit 1
-pid() {
-  local mb
-  mb=$(git merge-base "origin/$base" "$1") || exit 1
-  git diff "$mb" "$1" | git patch-id --stable | cut -d' ' -f1
-}
-a=$(pid "$approved")
-h=$(pid "$head")
-[ -n "$a" ] && [ "$a" = "$h" ]
+b=refs/remotes/origin/$base
+# refspec を明示しないと、single-branch の clone では origin/<base> が作られない
+git fetch -q origin "+refs/heads/$base:$b"
+git fetch -q origin "$approved" "$head" 2>/dev/null || true
+git rev-parse -q --verify "$approved^{commit}" >/dev/null
+git rev-parse -q --verify "$head^{commit}" >/dev/null
+git merge-base --is-ancestor "$approved" "$head"
+# $(...) の失敗は [ ] の中では止まらないので、いったん変数に受ける
+own=$(git rev-list --no-merges "$approved..$head" "^$b")
+[ -z "$own" ]
+merges=$(git rev-list --merges "$approved..$head" "^$b")
+for m in $merges; do
+  # 手で解いたマージは、merge-tree が非0を返すか、tree が一致しない
+  t=$(git merge-tree --write-tree "$m^1" "$m^2")
+  [ "$t" = "$(git rev-parse "$m^{tree}")" ]
+done
