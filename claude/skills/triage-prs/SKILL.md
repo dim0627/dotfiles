@@ -61,12 +61,6 @@ python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py {number} -R {ow
 
 終了コード 0 なら0件、1 なら1行目の `N open` の N が件数。2 なら件数を「取得失敗」と書く。数えるのは、作者が返信していない未解決のスレッド・人のコメント・ボットのまとめ（何を数えるかはスクリプト冒頭のコメント）。
 
-```bash
-gh api repos/{owner}/{repo}/pulls/{number}/reviews --jq '[.[] | select(.state == "CHANGES_REQUESTED" or (.state == "COMMENTED" and .body != ""))] | length'
-```
-
-`--with-comments` が無くても、ここで件数だけは出す（中身は読まない）。
-
 ### 5. 出力（デフォルトモード）
 
 優先度順に並べて報告する。並び順:
@@ -148,7 +142,7 @@ gh pr view {number} --json comments --jq '.comments[] | {author: .author.login, 
 - 自分自身のコメント
 - resolved 済みスレッド。resolve の状態は REST の comments に無いので、`~/.claude/skills/create-pr/references/cloud-rest.md` の「行へのコメントのスレッドと resolve の状態」の形で取る
 - 通知系 bot（github-actions, circleci, vercel, netlify, dependabot, renovate）
-- 自分が返信済みのスレッド（`in_reply_to_id` で判定）
+- 自分が返信済みのスレッド。スレッド（`in_reply_to_id` が同じコメントの並び）の最後のコメントが自分のものなら返信済み。自分の返信の後にレビュアーがまた書いたスレッドは残す
 
 以下は対象に含める:
 - コードレビュー bot（coderabbitai, sonarcloud, codacy 等）

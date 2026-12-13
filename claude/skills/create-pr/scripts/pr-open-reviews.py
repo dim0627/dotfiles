@@ -41,10 +41,13 @@ import time
 from datetime import datetime
 
 THREADS_QUERY = """
-query($owner: String!, $repo: String!, $number: Int!) {
+query($owner: String!, $repo: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
-      reviewThreads(first: 100) { nodes { isResolved path line comments(first: 100) { nodes { databaseId } } } }
+      reviewThreads(first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes { isResolved path line comments(first: 100) { nodes { databaseId } } }
+      }
     }
   }
 }
@@ -197,9 +200,14 @@ def review_threads(repo, number):
         if "HTTP 404" not in e.stderr:
             raise
         owner, name = repo.split("/")
-        data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"]))
-        nodes = data["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
-        return [(t["isResolved"], t["path"], t["line"], [c["databaseId"] for c in t["comments"]["nodes"]]) for t in nodes]
+        threads, after = [], []
+        while True:
+            data = json.loads(gh(["api", "graphql", "-f", f"query={THREADS_QUERY}", "-F", f"owner={owner}", "-F", f"repo={name}", "-F", f"number={number}"] + after))
+            page = data["data"]["repository"]["pullRequest"]["reviewThreads"]
+            threads += [(t["isResolved"], t["path"], t["line"], [c["databaseId"] for c in t["comments"]["nodes"]]) for t in page["nodes"]]
+            if not page["pageInfo"]["hasNextPage"]:
+                return threads
+            after = ["-f", f"after={page['pageInfo']['endCursor']}"]
 
 
 def open_items(repo, number):
@@ -214,7 +222,7 @@ def open_items(repo, number):
         logins = [login(c["user"]) for c in comments]
         opener = logins[0] if logins else None
         if resolved or author in logins:
-            answered_threads_by[opener] = answered_threads_by.get(opener, 0) + 1
+            answered_threads_by.setdefault(opener, []).append(comments[0].get("created_at") or "" if comments else "")
             continue
         items.append(f"inline {path}:{line} ({opener}) {short(comments[0]['body'] if comments else '')}")
 
@@ -232,6 +240,7 @@ def open_items(repo, number):
     author_times = [c["at"] for c in conversation if c["login"] == author and c["body"].strip()]
 
     latest_bot_summary = {}
+    bot_summary_times = {}
     for c in conversation:
         if c["login"] == author or not c["body"].strip():
             continue
@@ -239,6 +248,7 @@ def open_items(repo, number):
             found = finding_count(c["body"])
             if found:
                 latest_bot_summary[(c["login"], found[0])] = (found[1], c)
+                bot_summary_times.setdefault(c["login"], []).append(c["at"])
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
@@ -250,7 +260,10 @@ def open_items(repo, number):
             total, summaries = totals.get(bot, (0, []))
             totals[bot] = (total + count, summaries + [c])
     for bot, (total, unreplied) in totals.items():
-        answered = answered_threads_by.get(bot, 0)
+        # Threads answered for an earlier run of the bot do not answer the findings of its latest run.
+        latest_run = min(c["at"] for (b, _), (_, c) in latest_bot_summary.items() if b == bot)
+        earlier = [t for t in bot_summary_times[bot] if t < latest_run]
+        answered = sum(1 for t in answered_threads_by.get(bot, []) if not earlier or t > max(earlier))
         for c in unreplied:
             if total > answered:
                 items.append(f"bot summary ({bot}) reports {total} finding(s) in all, {answered} answered inline: {short(c['body'])}")
