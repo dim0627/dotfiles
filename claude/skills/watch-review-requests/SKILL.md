@@ -27,7 +27,7 @@ for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false a
   --jq '.items[] | {number, title, author: .user.login, repo: (.repository_url | sub(".*/repos/"; ""))}'; done
 ```
 
-- リポジトリが複数なら `repo:` を並べる。引数が無ければ `repo:` を外す
+- 見回るリポジトリ（引数か、上の予定の prompt のリポジトリ）が複数なら `repo:` を並べる。どちらにも無ければ `repo:` を外す
 - `user-review-requested:` に当たるのは、自分が個人として頼まれた PR だけ。チームへの依頼は見ない。チームへの依頼はレビューを送った後も残ることがあり、`watch-children` がアーカイブするたびに子を作り直しうるため
 
 **完了条件**: 3ページ分のコマンドが終わり、依頼ごとの番号・リポジトリ・作者が手元にある。
@@ -66,4 +66,4 @@ Skill ツールで `watch-children` を呼び、その手順を最後までや�
 - 作れなかった依頼: 1件1行で、PR の番号と理由
 - このセッションで初めて呼ばれたときだけ: チームへの依頼は見ていないこと
 - `watch-children` の報告
-- 作った子も作れなかった依頼も無く、`watch-children` が「変わりなし」なら「変わりなし」の1行
+- 作った子も作れなかった依頼も無く、`watch-children` が「変わりなし」なら、見回ったリポジトリと「変わりなし」の1行
