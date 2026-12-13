@@ -63,6 +63,7 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
     - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
     - ただし、Approve の後のコミットが base を取り込むマージだけで、コンフリクトを手で解いていないなら、その Approve も数える。`origin` が PR の base のリポジトリを指す clone の中で `bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら取り込みだけ。1 なら数えない（確かめられなかったときも 1 になる。git 2.38 以上が要り、浅い clone では取り込みだけでも 1 になることがある）。スクリプトを直したら `scripts/test-approval-still-covers.sh` を流す
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
+    - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md）が、そのリポジトリのマージに Approve を要らないとしていれば、`CHANGES_REQUESTED` の人がいないことだけで条件4はそろう。下の再依頼もしない
     - `APPROVED` が最後のコミットに届かず数えられないときは、その人（人のレビュアー）への再レビューの依頼を次の順で扱う
         - `gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` にその人がもういれば、聞かずにレビュアーの番として止まる
         - いなければ、聞かずに `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼し、レビュアーの番として止まる。その人はもうこの PR をレビューしているので、頼み直しの通知で驚かない
