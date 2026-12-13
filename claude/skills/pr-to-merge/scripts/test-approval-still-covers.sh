@@ -39,6 +39,10 @@ check 1 "Approve の前に戻した" main "$M" "$A"
 check 1 "無い base" nobranch "$A" "$M"
 cd "$d/up" && git checkout -q main && echo late >> f && g commit -qam late && git checkout -q "$M" && g merge -q --no-edit main && LATE=$(git rev-parse HEAD) && cd "$d/full"
 check 0 "clone の後に作った取り込み" main "$A" "$LATE"
+cd "$d/up" && git checkout -q -b topic main && sed -i.bak '12s/.*/T12/' f && rm f.bak && g commit -qam topic
+git checkout -q main && sed -i.bak '12s/.*/M12/' f && rm f.bak && g commit -qam m12 && ! g merge -q topic >/dev/null 2>&1
+git checkout --ours f && git add f && g commit -qm "resolved in base" && git checkout -q "$M" && g merge -q --no-edit main && BASEMERGE=$(git rev-parse HEAD) && cd "$d/full"
+check 0 "base の中で解いたマージごと取り込んだ" main "$A" "$BASEMERGE"
 git -C "$d/up" update-ref refs/heads/main "$CONFLICT"
 check 1 "コンフリクトを手で解いた" main "$A" "$RESOLVED"
 cd "$d/single"
