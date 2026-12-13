@@ -2,7 +2,7 @@
 name: annotate-pr
 description: 自分のPRに、レビュアー向けの説明をインラインコメントで付ける。判断ポイントに「なぜこう書いたか」「何が変わるか」を置く。「インラインコメントで説明して」「レビュアー向けに説明」で起動。
 user-invocable: true
-allowed-tools: Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Read, Grep, Glob, Write
+allowed-tools: Bash(gh api *), Bash(git fetch*), Bash(git branch --show-current), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Read, Grep, Glob, Write
 ---
 
 # annotate-pr

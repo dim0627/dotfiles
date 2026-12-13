@@ -72,7 +72,7 @@ CI の結果は、REST の表の「CI を読む」で `head_sha` の check-run �
 
 ### 4. ブリーフを Artifact で返す
 
-見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く（Artifact の quickstart は呼ぶ。読まないのは artifact-design だけ）。
+見た目はこのスキルに同梱の `brief.css` で決まっている。色のトークンもダークモードも入っているので、artifact-design は読まずに中身だけを書く（公開の道の案内は読む: `Artifact` ツールなら quickstart、claude-artifacts の MCP なら `guide` の pages の節。読まないのは artifact-design だけ）。
 
 1. `brief.css` をスクラッチパッドにコピーする: `cp ~/.claude/skills/brief-pr/brief.css <scratchpad>/brief.css`
 2. 下の骨組みに沿って、スクラッチパッドの `brief-pr-<repo>-<N>.html` を書く。`<style>` は書かない

@@ -2,7 +2,7 @@
 name: guide-pr
 description: 大きい自分のPRの本文の先頭に、どのコミットをどう読めばよいかを示すレビュアー向けのガイドを置く。「レビュアー向けの注釈を本文に」「読み方ガイド付けて」で起動。
 user-invocable: true
-allowed-tools: Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git fetch*), Read, Write
+allowed-tools: Bash(gh api *), Bash(git branch --show-current), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git fetch*), Read, Write
 ---
 
 # guide-pr
