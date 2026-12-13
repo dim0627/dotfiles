@@ -79,7 +79,6 @@ gh api 'repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100' --jq "[.[] | s
     ```
 
 - ブリーフの依頼文には、次を足す
-    - `brief-pr` の `gh pr view`・`gh pr checks` は、`gh api` の REST で読み替える
     - clone は worktree にあるので、ユーザーに聞く手順は飛ばす
     - 結果は Artifact の URL だけでなく、要旨・コードを読む前提・読んだ設計の文書とチケットの要点をテキストで全部返す。判定のサブエージェントが、作者の意図と指摘を照らすのに使うため
 - 盲検の仕上げには本体の `review-code`（と `security-review`）の結果を、判定にはブリーフと仕上げの結果を、全文で渡す

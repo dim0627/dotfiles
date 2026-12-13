@@ -7,6 +7,8 @@ allowed-tools: Bash(gh repo view*), Bash(gh pr list*), Bash(gh pr view*), Bash(g
 
 現在のリポジトリだけを対象に（複数リポ横断はしない）、dependabot / renovate などのbotが出した依存更新PRを一括処理する。攻めの路線（minor までは自動マージ、major と breaking 記載ありのみ判断）で、判定 → 一括承認 → 自動マージ → 残りはエスカレーション、の流れを 1 コマンドにまとめる。判定の表は手順3.5にある。
 
+手元（Mac）のセッションで使う。クラウドのセッションで呼ばれたら、手順に入らずに「`gh pr` と GraphQL の項目を使うので、手元のセッションで流してください」と返して止まる。REST に読み替えて進めると、`reviewDecision` などを推測で埋めることになる。
+
 ## 引数
 
 - **引数なし**: 現在のリポジトリの bot PR を全件処理

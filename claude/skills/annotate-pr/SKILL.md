@@ -2,7 +2,7 @@
 name: annotate-pr
 description: 自分のPRに、レビュアー向けの説明をインラインコメントで付ける。判断ポイントに「なぜこう書いたか」「何が変わるか」を置く。「インラインコメントで説明して」「レビュアー向けに説明」で起動。
 user-invocable: true
-allowed-tools: Bash(gh pr view*), Bash(gh pr diff*), Bash(gh api *), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Read, Grep, Glob, Write
+allowed-tools: Bash(gh api *), Bash(git fetch*), Bash(git branch --show-current), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Read, Grep, Glob, Write
 ---
 
 # annotate-pr
@@ -13,7 +13,9 @@ allowed-tools: Bash(gh pr view*), Bash(gh pr diff*), Bash(gh api *), Bash(git lo
 
 ## 入力
 
-PRのURLか番号。無ければカレントブランチのPR（`gh pr view`）を対象にする。
+PRのURLか番号。無ければ、REST の表の「今のブランチの PR を引く」で引いたPRを対象にする。
+
+`gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr` と GraphQL を断るため。下にない REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）。`{owner}/{repo}` は PR のリポジトリ、`<N>` は PR の番号。一覧は `per_page=100&page=<p>` で、100件未満のページまで読む。
 
 ## 手順
 
@@ -26,12 +28,14 @@ PRのURLか番号。無ければカレントブランチのPR（`gh pr view`）�
 3. タスク記録（`shu find --ref <PR URL>` 等）があれば、その経緯
 
 ```bash
-gh pr view <PR> --json url,number,headRefOid,title,body,files,commits
-gh pr diff <PR>
-gh api repos/{owner}/{repo}/pulls/<N>/comments --paginate
+gh api repos/{owner}/{repo}/pulls/<N> --jq '{url: .html_url, number, head_sha: .head.sha, head_ref: .head.ref, base_ref: .base.ref, title, body, author: .user.login, changed_files}'
+gh api "repos/{owner}/{repo}/pulls/<N>/commits?per_page=100&page=<p>" --jq '.[] | {sha: .sha[0:9], subject: (.commit.message | split("\n")[0])}'
+gh api "repos/{owner}/{repo}/pulls/<N>/files?per_page=100&page=<p>" --jq '.[] | {filename, status, additions, deletions}'
+gh api repos/{owner}/{repo}/pulls/<N> -H 'Accept: application/vnd.github.diff'
+gh api "repos/{owner}/{repo}/pulls/<N>/comments?per_page=100&page=<p>"
 ```
 
-既存のインラインコメントは、同じ内容を二度置かないために読む。
+既存のインラインコメントは、同じ内容を二度置かないために読む。差分が大きすぎて diff の取得が断られたら、`git fetch origin <base_ref> <head_ref>` の後に `git diff origin/<base_ref>...origin/<head_ref>` で読む。
 
 **完了条件**: 変更ファイルごとに、なぜ変えたかを言えるか、言えないと分かっている。
 
@@ -70,7 +74,7 @@ gh api repos/{owner}/{repo}/pulls/<N>/comments --paginate
 
 全コメントを1つの review（`event: COMMENT`）にまとめて投稿する。1件ずつ投稿すると、レビュアーに件数分の通知が飛ぶ。
 
-投稿の前に、各コメントの行が差分の hunk の中にあるかを `gh pr diff` で確かめる。hunk の外の行は API が 422 で弾き、review 全体が投稿されない。
+投稿の前に、各コメントの行が差分の hunk の中にあるかを、手順1で取った差分で確かめる。hunk の外の行は API が 422 で弾き、review 全体が投稿されない。
 
 - 追加・変更行は `side: "RIGHT"` に head 側の行番号、削除行は `side: "LEFT"` に base 側の行番号
 - 範囲に付けるときは `start_line` / `start_side` も足す
@@ -78,7 +82,7 @@ gh api repos/{owner}/{repo}/pulls/<N>/comments --paginate
 ```bash
 cat > <scratchpad>/review.json <<'EOF'
 {
-  "commit_id": "<headRefOid>",
+  "commit_id": "<head_sha>",
   "event": "COMMENT",
   "comments": [
     { "path": "src/app.ts", "line": 42, "side": "RIGHT", "body": "Why ...: ..." }
