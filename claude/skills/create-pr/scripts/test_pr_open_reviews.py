@@ -197,24 +197,24 @@ class OpenItems(unittest.TestCase):
     def test_thanks_or_approval_alone_asks_nothing(self):
         bodies = ["LGTM", "lgtm!", "Looks good to me.", "Looks good", "ty 🙏", "LGTM! thanks!", "ありがとうございます！", ":+1:",
                   "thx", "Thank you, LGTM~", "👍", "🎉", ":pray: :tada:", "LGTM、ありがとう〜", "ありがとうございます。", "\nLGTM",
-                  "LGTMです！", "ありがとうございました～", "ありがとう", "LGTM 👍🏻", "👍\ufe0f"]
+                  "LGTMです！", "ありがとうございました～", "ありがとう", "LGTM 👍🏻", "LGTM 👍🏿", "👍\ufe0f", "LGTM です！"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
         comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:01Z"} for b in bodies]
         self.assertEqual(self.items(issue_comments=comments, reviews=reviews), [])
 
     def test_thanks_with_more_or_a_question_stays_open(self):
-        bodies = ["LGTM, but rename x", "lgtm?", "type hints please", "thanks, one nit: y"]
+        bodies = ["LGTM, but rename x", "lgtm?", "type hints please", "thanks, one nit: y", "LGTM 🏺", "LGTM 🐀"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
         comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:02Z"} for b in bodies]
         self.assertEqual(self.items(issue_comments=comments, reviews=reviews),
                          [f"comment (rev) {b}" for b in bodies] + [f"comment (rev2) {b}" for b in bodies])
 
-    def test_thanks_on_a_change_request_or_dismissed_review_stays_open(self):
+    def test_thanks_on_a_change_request_stays_open_and_on_a_dismissed_review_does_not(self):
         reviews = [
             {"user": user("rev"), "state": "CHANGES_REQUESTED", "body": "Thanks!", "submitted_at": "2026-01-01T00:00:01Z"},
             {"user": user("rev2"), "state": "DISMISSED", "body": "LGTM", "submitted_at": "2026-01-01T00:00:02Z"},
         ]
-        self.assertEqual(self.items(reviews=reviews), ["comment (rev) Thanks!", "comment (rev2) LGTM"])
+        self.assertEqual(self.items(reviews=reviews), ["comment (rev) Thanks!"])
 
     def test_security_summary_does_not_hide_the_code_review_summary(self):
         bot = user("github-actions[bot]", bot=True)
