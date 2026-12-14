@@ -6,7 +6,10 @@ Usage: pr-open-reviews.py [PR] [-R owner/repo] [--wait [--since ISO-TIME]]
 Open feedback:
 - an unresolved review thread that the PR author has not replied to
 - a comment from a person (not a bot, not the author) on the PR itself with no
-  author comment after it
+  author comment after it. An approval is never counted. A PR comment, or a COMMENTED
+  or dismissed review, whose whole body is thanks or approval (ACK: "LGTM!", "ty 🙏")
+  is not counted either: branch protection can dismiss a stale approval on push, and
+  the reviews list does not say whether a dismissed review was an approval
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
@@ -51,6 +54,10 @@ from datetime import datetime, timedelta
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
 LABEL_THREAD = re.compile(r"(ask|imo|nits?):", re.IGNORECASE)
+_ACK_WORD = r"(lgtm|ty|thx|thanks|thank you|looks good( to me)?|ありがとう(ございます|ございました)?|:\+1:|:pray:|:tada:|👍|🙏|🎉)(\s*です)?"
+# Skin tones and U+FE0F follow an emoji, so they pass as gap characters.
+_ACK_GAP = r"[\s!.,~。、！〜～\U0001F3FB-\U0001F3FF\uFE0F]*"
+ACK = re.compile(rf"{_ACK_GAP}{_ACK_WORD}({_ACK_GAP}{_ACK_WORD})*{_ACK_GAP}", re.IGNORECASE)
 
 THREADS_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -253,7 +260,7 @@ def open_items(repo, number):
         {"login": login(c["user"]), "bot": is_bot(c["user"]), "body": c.get("body") or "", "at": c.get("created_at") or ""}
         for c in gh_pages(f"repos/{repo}/issues/{number}/comments")
     ] + [
-        {"login": login(r["user"]), "bot": is_bot(r["user"]), "body": r.get("body") or "", "at": r.get("submitted_at") or ""}
+        {"login": login(r["user"]), "bot": is_bot(r["user"]), "body": r.get("body") or "", "at": r.get("submitted_at") or "", "state": r.get("state")}
         for r in gh_pages(f"repos/{repo}/pulls/{number}/reviews")
         # An approval's body ("LGTM") asks for nothing.
         if r.get("state") not in ("APPROVED", "PENDING")
@@ -270,6 +277,8 @@ def open_items(repo, number):
             found = finding_count(c["body"])
             if found:
                 latest_bot_summary[(c["login"], found[0])] = (found[1], c)
+            continue
+        if c.get("state") != "CHANGES_REQUESTED" and ACK.fullmatch(c["body"]):
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")

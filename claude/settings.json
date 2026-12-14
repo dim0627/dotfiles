@@ -2,7 +2,6 @@
   "env": {
     "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods"
   },
-  "remoteControlAtStartup": true,
   "permissions": {
     "allow": [
       "Bash(git log *)",
@@ -215,24 +214,18 @@
     "frontend-design@claude-plugins-official": true,
     "playwright@claude-plugins-official": false,
     "typescript-lsp@claude-plugins-official": true,
-    "voltagent-qa-sec@voltagent-subagents": false,
-    "voltagent-biz@voltagent-subagents": false,
     "vercel@claude-plugins-official": true,
     "slack@claude-plugins-official": true,
     "stripe@claude-plugins-official": true,
     "claude-security@claude-plugins-official": true,
-    "cc-plugin-you-should-know@builtin": false
+    "cc-plugin-you-should-know@builtin": false,
+    "code-simplifier@anthropic-plugin-directory": true,
+    "ralph-loop@anthropic-plugin-directory": true
   },
-  "extraKnownMarketplaces": {
-    "voltagent-subagents": {
-      "source": {
-        "source": "github",
-        "repo": "VoltAgent/awesome-claude-code-subagents"
-      }
-    }
-  },
+  "extraKnownMarketplaces": {},
   "skipWorkflowUsageWarning": true,
   "switchModelsOnFlag": false,
+  "remoteControlAtStartup": true,
   "agentPushNotifEnabled": true,
   "skipAutoPermissionPrompt": true
 }
