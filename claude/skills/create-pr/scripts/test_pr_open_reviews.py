@@ -197,7 +197,7 @@ class OpenItems(unittest.TestCase):
     def test_thanks_or_approval_alone_asks_nothing(self):
         bodies = ["LGTM", "lgtm!", "Looks good to me.", "Looks good", "ty 🙏", "LGTM! thanks!", "ありがとうございます！", ":+1:",
                   "thx", "Thank you, LGTM~", "👍", "🎉", ":pray: :tada:", "LGTM、ありがとう〜", "ありがとうございます。", "\nLGTM",
-                  "LGTMです！", "ありがとうございました～", "ありがとう", "LGTM 👍🏻", "LGTM 👍🏿", "👍\ufe0f", "LGTM です！"]
+                  "LGTMです！", "ありがとうございました～", "ありがとう", "LGTM 👍🏻", "LGTM 👍🏿", "👍\ufe0f", "LGTM です！", "LGTM　です！", "ありがとう  です"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
         comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:01Z"} for b in bodies]
         self.assertEqual(self.items(issue_comments=comments, reviews=reviews), [])
@@ -213,8 +213,9 @@ class OpenItems(unittest.TestCase):
         reviews = [
             {"user": user("rev"), "state": "CHANGES_REQUESTED", "body": "Thanks!", "submitted_at": "2026-01-01T00:00:01Z"},
             {"user": user("rev2"), "state": "DISMISSED", "body": "LGTM", "submitted_at": "2026-01-01T00:00:02Z"},
+            {"user": user("rev3"), "state": "DISMISSED", "body": "please rename x", "submitted_at": "2026-01-01T00:00:03Z"},
         ]
-        self.assertEqual(self.items(reviews=reviews), ["comment (rev) Thanks!"])
+        self.assertEqual(self.items(reviews=reviews), ["comment (rev) Thanks!", "comment (rev3) please rename x"])
 
     def test_security_summary_does_not_hide_the_code_review_summary(self):
         bot = user("github-actions[bot]", bot=True)

@@ -6,9 +6,10 @@ Usage: pr-open-reviews.py [PR] [-R owner/repo] [--wait [--since ISO-TIME]]
 Open feedback:
 - an unresolved review thread that the PR author has not replied to
 - a comment from a person (not a bot, not the author) on the PR itself with no
-  author comment after it. A PR comment, or a review other than a change request, whose
-  whole body is thanks or approval (ACK: "LGTM!", "ty 🙏") asks for no reply and is not
-  counted. A dismissed review counts as one: a stale approval is dismissed on push
+  author comment after it. An approval is never counted. A PR comment, or a COMMENTED
+  or dismissed review, whose whole body is thanks or approval (ACK: "LGTM!", "ty 🙏")
+  is not counted either: a push dismisses a stale approval, and REST cannot tell it
+  from a dismissed change request
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
