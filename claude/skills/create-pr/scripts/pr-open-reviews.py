@@ -8,8 +8,8 @@ Open feedback:
 - a comment from a person (not a bot, not the author) on the PR itself with no
   author comment after it. An approval is never counted. A PR comment, or a COMMENTED
   or dismissed review, whose whole body is thanks or approval (ACK: "LGTM!", "ty 🙏")
-  is not counted either: a push dismisses a stale approval, and REST cannot tell it
-  from a dismissed change request
+  is not counted either: branch protection can dismiss a stale approval on push, and
+  the reviews list does not say whether a dismissed review was an approval
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
