@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff;color:#111;font-family:"Noto Sans JP",sans-serif}
+#fig{display:inline-block;padding:24px}
+svg text{font-family:"Noto Sans JP",sans-serif}
+</style></head><body>
+<div id="fig"><svg id="s"></svg></div>
+<script>
+{
+// ===== データ（ここだけ直す） =====
+const UPDATED="2026-01-01";
+const SIZE=[1272,560];      // SVG の幅・高さ。箱を足して下にはみ出したら高さを上げる
+const SPLIT=955;            // 左右を分ける縦線の x。右の列を使わないなら null
+const HEAD=[[20,"順番があるもの（左が出てから右に着手）"],[980,"他を待たずに進められるもの"]];
+const LEGEND=[980,300];     // 凡例の左上
+// [x, y, ID, 題, 説明1, 説明2, PR の行, 担当, 種類] 種類: done / review / todo / app
+const N={
+ A:[20,40,"ABC-101","列を足す","設定の列を足す","","#101 マージ済み","Sato","done"],
+ B:[340,40,"ABC-102","設定の API","設定を読み書きする","","#102 レビュー中","Sato","review"],
+ C:[660,40,"ABC-103","設定の画面","アプリで設定を出す","","","アプリ","app"],
+ D:[980,40,"ABC-104","一覧の並び","他を待たない改善","","","未定","todo"]
+};
+const E=[["A","B"],["B","C"]];
+const OAS=new Set(["ABC-102"]);
+// ===== 描画 =====
+const RED="#e4002b",MUTE="#666";
+const ST={done:["#e7f6ec","#15803d","Done"],review:["#fff4d6","#b45309","In Review"],todo:["#fff","#111","Todo"]};
+const W=270,H=104;
+const hOf=k=>k==="app"?72:H;
+const s=document.getElementById('s');
+s.setAttribute("width",SIZE[0]);s.setAttribute("height",SIZE[1]);s.setAttribute("viewBox",`0 0 ${SIZE[0]} ${SIZE[1]}`);
+let o='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#111"/></marker></defs>';
+HEAD.forEach(([x,t])=>{o+=`<text x="${x}" y="14" font-size="15" font-weight="700">${t}</text>`;});
+const dateX=(SPLIT??SIZE[0])-15;
+o+=`<text x="${dateX}" y="14" font-size="13" font-weight="700" fill="${MUTE}" text-anchor="end">最終更新 ${UPDATED}</text>`;
+if(SPLIT!==null)o+=`<line x1="${SPLIT}" y1="0" x2="${SPLIT}" y2="${SIZE[1]-5}" stroke="#ccc"/>`;
+E.forEach(([a,b])=>{const p=N[a],q=N[b];const x1=p[0]+W,y1=p[1]+hOf(p[8])/2,x2=q[0]-4,y2=q[1]+hOf(q[8])/2;o+=`<path d="M${x1} ${y1} C${x1+28} ${y1} ${x2-28} ${y2} ${x2} ${y2}" fill="none" stroke="#111" stroke-width="1.8" marker-end="url(#ah)"/>`;});
+Object.values(N).forEach(([x,y,id,t,d1,d2,pr,who,k])=>{
+ const app=k==="app",h=hOf(k),st=ST[k];
+ const fill=st?st[0]:"#fff",stroke=app?MUTE:st[1];
+ o+=`<rect x="${x}" y="${y}" width="${W}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${app?1.2:2}" ${app?'stroke-dasharray="5 4"':''}/>`;
+ o+=`<text x="${x+12}" y="${y+19}" font-size="12" font-weight="700" fill="${app?MUTE:'#111'}">${id}${st?`<tspan fill="${st[1]}">  ${st[2]}</tspan>`:''}</text>`;
+ o+=`<text x="${x+W-12}" y="${y+19}" font-size="11.5" font-weight="700" text-anchor="end" fill="${app?MUTE:'#111'}">${who}</text>`;
+ o+=`<text x="${x+12}" y="${y+39}" font-size="14" font-weight="700" fill="${app?MUTE:'#111'}">${t}</text>`;
+ o+=`<text x="${x+12}" y="${y+58}" font-size="11.5" fill="${app?MUTE:'#333'}">${d1}</text>`;
+ if(d2)o+=`<text x="${x+12}" y="${y+75}" font-size="11.5" fill="#333">${d2}</text>`;
+ if(pr)o+=`<text x="${x+12}" y="${y+94}" font-size="11.5" font-weight="700" fill="#1d4ed8">${pr}</text>`;
+ if(OAS.has(id))o+=`<rect x="${x+W-62}" y="${y+27}" width="52" height="18" rx="9" fill="#1d4ed8"/><text x="${x+W-36}" y="${y+40}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">OAS</text>`;
+});
+o+=`<g transform="translate(${LEGEND[0]},${LEGEND[1]})">
+<rect width="18" height="12" fill="${ST.done[0]}" stroke="${ST.done[1]}" stroke-width="2"/><text x="26" y="11" font-size="12">Done</text>
+<rect y="22" width="18" height="12" fill="${ST.review[0]}" stroke="${ST.review[1]}" stroke-width="2"/><text x="26" y="33" font-size="12">In Review（PR を出している）</text>
+<rect y="44" width="18" height="12" fill="#fff" stroke="#111" stroke-width="2"/><text x="26" y="55" font-size="12">Todo</text>
+<rect y="66" width="18" height="12" fill="#fff" stroke="${MUTE}" stroke-dasharray="5 4"/><text x="26" y="77" font-size="12">他チームのチケット（参考）</text>
+${OAS.size?`<rect y="88" width="34" height="16" rx="8" fill="#1d4ed8"/><text x="17" y="100" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">OAS</text><text x="42" y="100" font-size="12">API の形が変わる</text>`:''}
+<text y="128" font-size="12" fill="${MUTE}">箱の右上は担当。青字は PR（${UPDATED} 時点）</text></g>`;
+s.innerHTML=o;
+}
+</script></body></html>
