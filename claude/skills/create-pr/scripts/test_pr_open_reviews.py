@@ -195,7 +195,9 @@ class OpenItems(unittest.TestCase):
         self.assertEqual(self.items(reviews=reviews), ["comment (rev2) please fix"])
 
     def test_thanks_or_approval_alone_asks_nothing(self):
-        bodies = ["LGTM", "lgtm!", "Looks good to me.", "ty 🙏", "LGTM! thanks!", "ありがとうございます！", ":+1:"]
+        bodies = ["LGTM", "lgtm!", "Looks good to me.", "Looks good", "ty 🙏", "LGTM! thanks!", "ありがとうございます！", ":+1:",
+                  "thx", "Thank you, LGTM~", "👍", "🎉", ":pray: :tada:", "LGTM、ありがとう〜", "ありがとうございます。", "\nLGTM",
+                  "LGTMです！", "ありがとうございました～", "ありがとう", "LGTM 👍🏻", "👍\ufe0f"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
         comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:01Z"} for b in bodies]
         self.assertEqual(self.items(issue_comments=comments, reviews=reviews), [])
@@ -203,7 +205,16 @@ class OpenItems(unittest.TestCase):
     def test_thanks_with_more_or_a_question_stays_open(self):
         bodies = ["LGTM, but rename x", "lgtm?", "type hints please", "thanks, one nit: y"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
-        self.assertEqual(self.items(reviews=reviews), [f"comment (rev) {b}" for b in bodies])
+        comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:02Z"} for b in bodies]
+        self.assertEqual(self.items(issue_comments=comments, reviews=reviews),
+                         [f"comment (rev) {b}" for b in bodies] + [f"comment (rev2) {b}" for b in bodies])
+
+    def test_thanks_on_a_change_request_or_dismissed_review_stays_open(self):
+        reviews = [
+            {"user": user("rev"), "state": "CHANGES_REQUESTED", "body": "Thanks!", "submitted_at": "2026-01-01T00:00:01Z"},
+            {"user": user("rev2"), "state": "DISMISSED", "body": "LGTM", "submitted_at": "2026-01-01T00:00:02Z"},
+        ]
+        self.assertEqual(self.items(reviews=reviews), ["comment (rev) Thanks!", "comment (rev2) LGTM"])
 
     def test_security_summary_does_not_hide_the_code_review_summary(self):
         bot = user("github-actions[bot]", bot=True)
