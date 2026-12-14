@@ -6,7 +6,8 @@ Usage: pr-open-reviews.py [PR] [-R owner/repo] [--wait [--since ISO-TIME]]
 Open feedback:
 - an unresolved review thread that the PR author has not replied to
 - a comment from a person (not a bot, not the author) on the PR itself with no
-  author comment after it
+  author comment after it, unless its whole body is thanks or approval (ACK: "LGTM!",
+  "ty 🙏"), which asks for no reply
 - a bot's latest summary of each kind that reports findings (ask/IMO/nits counts,
   or "N findings") with no author comment after it, when the bot's unanswered
   summaries report more findings than it has answered inline threads, so some
@@ -51,6 +52,9 @@ from datetime import datetime, timedelta
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
 LABEL_THREAD = re.compile(r"(ask|imo|nits?):", re.IGNORECASE)
+_ACK_WORD = r"(lgtm|ty|thx|thanks|thank you|looks good( to me)?|ありがとう(ございます)?|:\+1:|:pray:|:tada:|👍|🙏|🎉)"
+_ACK_GAP = r"[\s!.,~。、！〜]*"
+ACK = re.compile(rf"{_ACK_GAP}{_ACK_WORD}({_ACK_GAP}{_ACK_WORD})*{_ACK_GAP}", re.IGNORECASE)
 
 THREADS_QUERY = """
 query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -270,6 +274,8 @@ def open_items(repo, number):
             found = finding_count(c["body"])
             if found:
                 latest_bot_summary[(c["login"], found[0])] = (found[1], c)
+            continue
+        if ACK.fullmatch(c["body"]):
             continue
         if not any(t > c["at"] for t in author_times):
             items.append(f"comment ({c['login']}) {short(c['body'])}")
