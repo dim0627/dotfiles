@@ -56,23 +56,22 @@ Open の自分の PR 1本を、マージまで進める。1回の起動で進め
 1. CI のチェックが全部終わり（App と名前の組ごとの最新で数える。0件なら、REST の表の「CI を読む」で CI が無いと決まったときだけ）、check-run の `conclusion` が `success`・`skipped`・`neutral` のどれかで、commit status が全部 `success`
 2. コンフリクトが無く、`mergeable_state` が `clean` か `has_hooks`。`behind` は、ほかの4つがそろっていればここでそろったとみなし、下の「そろったら」の最初で取り込む。`mergeable` が null（push の直後で GitHub が計算中）なら、少しおいて1回だけ読み直す。`blocked`・`unstable`・`dirty` なら、何が足りないか（必須のレビュー・チェック・コンフリクト）を報告して止まる
 3. 人とボットの指摘の全部に、直したか直さない理由の返信が付いている。`python3 -I ~/.claude/skills/create-pr/scripts/pr-open-reviews.py <番号> -R <owner>/<repo> --wait` が終了コード 0（Bash の timeout は 600000）。終了コード 3（ボットのレビューが skipped）などほかの結果は、`create-pr` の手順8の読み方に従う
-4. 最後のコミットに対する Approve があり、Changes requested が残っていない
-    - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, commit_id, submitted_at}'` で、100件未満のページまで全部読む
+4. Approve があり、Changes requested が残っていない
+    - `gh api "repos/{owner}/{repo}/pulls/<番号>/reviews?per_page=100&page=<p>" --jq '.[] | {user: .user.login, type: .user.type, state, submitted_at}'` で、100件未満のページまで全部読む
     - `type` が `Bot` のレビューは数えない。ボットの指摘は条件3で扱う
     - 人ごとに、state が `APPROVED`・`CHANGES_REQUESTED`・`DISMISSED` のうち最後のものを、その人の判定にする。`COMMENTED` は数えない（行への返信もこれになる）
-    - Approve は、判定が `APPROVED` で、`commit_id` が `head.sha` と同じものだけを数える。Approve の後に push した差分は、Approve した人が見ていないため
-    - ただし、Approve の後のコミットが base を取り込むマージだけで、コンフリクトを手で解いていないなら、その Approve も数える。`origin` が PR の base のリポジトリを指す clone の中で `bash ~/.claude/skills/pr-to-merge/scripts/approval-still-covers.sh <base.ref> <Approve の commit_id> <head.sha>` が終了コード 0 なら取り込みだけ。1 なら数えない（確かめられなかったときも 1 になる。git 2.38 以上が要り、浅い clone では取り込みだけでも 1 になることがある）。スクリプトを直したら `scripts/test-approval-still-covers.sh` を流す
+    - Approve は、判定が `APPROVED` の人を数える。Approve の後に push があっても数える。push で Approve を外すかはリポジトリの GitHub の設定に任せる（外す設定なら判定が `DISMISSED` になる）
     - 判定が `CHANGES_REQUESTED` の人が1人でもいたら、そろっていない
-    - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md）が、そのリポジトリのマージに Approve を要らないとしていれば、`CHANGES_REQUESTED` の人がいないことだけで条件4はそろう。`APPROVED` が古い人への下の再依頼もしない
+    - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md）が、そのリポジトリのマージに Approve を要らないとしていれば、`CHANGES_REQUESTED` の人がいないことだけで条件4はそろう。`DISMISSED` の人への下の再依頼もしない
     - 再レビューを頼む相手は、人のレビュアーのうち次のどちらかに当たる人
-        - `APPROVED` が最後のコミットに届かず数えられない人
+        - 判定が `DISMISSED` の人
         - 判定が `CHANGES_REQUESTED` で、その人の指摘の全部に直したか直さない理由の返信が付いている人
     - 相手が1人でもいれば、`gh api repos/{owner}/{repo}/pulls/<番号>/requested_reviewers --jq '.users[].login'` に無い相手の全員に、聞かずに `gh api -X POST repos/{owner}/{repo}/pulls/<番号>/requested_reviewers -f 'reviewers[]=<login>'` で依頼してから、レビュアーの番として止まる。相手はもうこの PR をレビューしているので、頼み直しの通知で驚かない
 5. 順番の縛りが無い。PR 本文のデプロイ順や「〜の後にマージ」に書かれたほかの PR・リリース・設定の変更が、もう済んでいる
 
 そろったら、マージする。
 
-- `mergeable_state` が `behind` なら、先に base を取り込んで（手順2の3と同じコマンド）push し、手順1から回す。新しい head の CI が条件1を満たすまでマージしない。Approve は、取り込みだけなら条件4の `approval-still-covers.sh` で数えたまま残る
+- `mergeable_state` が `behind` なら、先に base を取り込んで（手順2の3と同じコマンド）push し、手順1から回す。新しい head の CI が条件1を満たすまでマージしない
     - 取り込みは1回の起動で1回まで。CI を待つ間に base がまた進んで `behind` に戻ったら、この起動ではマージせず、「base が進んだので次の起動で取り込む」と報告して止まる
 - リポジトリかユーザーの決まり（AGENTS.md・CLAUDE.md、または依頼文に貼られたその決まり）が聞かずにマージしてよいとしていれば、決まりに書かれた除外に当たらないのを確かめて、そのままマージする。決まりが無いか、依頼文に「マージしてよい」とだけあって除外の条件が分からなければ、5つの結果を並べて見せ、ユーザーの GO を待つ
 - マージの方法（squash など）は決まりに従い、無ければ squash
