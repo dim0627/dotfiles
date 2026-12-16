@@ -25,7 +25,8 @@ rex.bind("resize/up", "pane.resize", { direction = "up" })
 rex.bind("resize/right", "pane.resize", { direction = "right" })
 
 -- Herdr.app (herdr-app/keys.json)
-rex.bind("ctrl+t>x", "pane.close")
+-- pane.close does nothing on a tab's last pane; client.close falls back to the tab.
+rex.bind("ctrl+t>x", "client.close")
 rex.bind("ctrl+t>shift+x", "client.tab.close")
 rex.bind("ctrl+t>n", "client.tab.next")
 rex.bind("ctrl+t>p", "client.tab.previous")
