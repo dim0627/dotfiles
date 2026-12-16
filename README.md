@@ -25,4 +25,5 @@ make link-claude   # Claude Code 設定のリンクだけ
 .zshrc, .zlogout, .tmux.conf, .gitconfig, .ignore  → ~/
 bin/                                                 → ~/bin
 claude/                                              → ~/.claude/
+rex/init.lua                                         → ~/.config/rex/init.lua
 ```
