@@ -24,6 +24,24 @@ rex.bind("resize/down", "pane.resize", { direction = "down" })
 rex.bind("resize/up", "pane.resize", { direction = "up" })
 rex.bind("resize/right", "pane.resize", { direction = "right" })
 
+-- Herdr.app (herdr-app/keys.json)
+rex.bind("ctrl+t>x", "pane.close")
+rex.bind("ctrl+t>shift+x", "client.tab.close")
+rex.bind("ctrl+t>n", "client.tab.next")
+rex.bind("ctrl+t>p", "client.tab.previous")
+for i = 1, 9 do
+  rex.bind("ctrl+t>" .. i, "client.tab.goto", { index = i })
+end
+rex.bind("ctrl+t>h", "pane.focus", { direction = "left" })
+rex.bind("ctrl+t>j", "pane.focus", { direction = "down" })
+rex.bind("ctrl+t>k", "pane.focus", { direction = "up" })
+rex.bind("ctrl+t>l", "pane.focus", { direction = "right" })
+rex.bind("ctrl+t>z", "pane.zoom")
+rex.bind("ctrl+t>b", "client.sidebar.toggle")
+rex.bind("ctrl+t>shift+n", "session.new")
+rex.bind("ctrl+t>shift+w", "session.rename")
+rex.bind("ctrl+t>shift+d", "session.close")
+
 -- tmux
 rex.bind("ctrl+t>=", "pane.balance")
 rex.bind("ctrl+t>shift+=", "pane.balance")
