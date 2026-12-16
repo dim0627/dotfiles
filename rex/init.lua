@@ -48,3 +48,7 @@ rex.bind("ctrl+t>=", "pane.balance")
 rex.bind("ctrl+t>shift+=", "pane.balance")
 rex.bind("ctrl+t>t", "pane.balance")
 rex.bind("ctrl+t>c", "client.tab.new")
+
+-- Machine-local bindings (for example, for work repositories) live in local.lua, outside this repo.
+local ok, err = pcall(dofile, os.getenv("HOME") .. "/.config/rex/local.lua")
+if not ok and not tostring(err):find("no such file") then print("local.lua: " .. tostring(err)) end
