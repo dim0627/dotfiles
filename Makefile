@@ -1,7 +1,7 @@
 SCRIPT_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 HOME_DIR := $(HOME)
 
-.PHONY: all brew link link-dotfiles link-claude link-agents link-herdr test-mods
+.PHONY: all brew link link-dotfiles link-claude link-agents link-herdr link-rex test-mods
 
 all: brew link
 
@@ -10,7 +10,7 @@ brew:
 	brew update
 	brew bundle --file=$(SCRIPT_DIR)Brewfile
 
-link: link-dotfiles link-claude link-agents link-herdr
+link: link-dotfiles link-claude link-agents link-herdr link-rex
 
 link-dotfiles:
 	ln -sf $(SCRIPT_DIR).zshrc $(HOME_DIR)/.zshrc
@@ -61,3 +61,7 @@ link-herdr:
 	ln -sf $(SCRIPT_DIR)herdr/config.toml $(HOME_DIR)/.config/herdr/config.toml
 	mkdir -p $(HOME_DIR)/.config/herdr-app
 	ln -sf $(SCRIPT_DIR)herdr-app/keys.json $(HOME_DIR)/.config/herdr-app/keys.json
+
+link-rex:
+	mkdir -p $(HOME_DIR)/.config/rex
+	ln -sf $(SCRIPT_DIR)rex/init.lua $(HOME_DIR)/.config/rex/init.lua
