@@ -35,7 +35,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 - 子と孫ごとに `get_issue(<ID>, includeRelations: true)` で本文・attachments・blocks / blockedBy を読む
 - 親の本文に参考で出てくる他チームのチケットも、同じ `get_issue(<ID>, includeRelations: true)` で attachments（PR）と blocks / blockedBy を読む
 - PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
-- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[].filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチの大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルを変えていれば、手順3の `OAS` に入れる
+- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[].filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルを変えていれば、手順3の `OAS` に入れる
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す（下の決まりで孫の箱に置き換えた子は足さない）
 
 箱の種類は Linear の状態で決める。
