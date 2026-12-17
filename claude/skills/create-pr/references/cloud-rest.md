@@ -53,5 +53,8 @@
 - レビュー: `gh api "repos/O/R/pulls/N/reviews?per_page=100&page=<p>"`。古い順に返り、行への返信も1件ずつ `COMMENTED` のレビューとして入る
 - 行へのコメントのスレッドと resolve の状態: `gh api repos/O/R/pulls/N/ccr/review_threads`。1件が `{resolved, outdated, path, line, comment_ids}` で、`comment_ids` の先頭がスレッドを開いたコメント
   - 手元は GraphQL の `reviewThreads(first: 100) { nodes { id isResolved path line comments(first:1) { nodes { databaseId } } } }`。`databaseId` が `comment_ids` の先頭に当たる
+- レビューを頼み直す（`gh pr edit --add-reviewer`）: 相手が一度も頼まれていないか、その人への最後の頼みの後にその人のレビューがあるときだけ頼む。レビューを送ると `requested_reviewers` から外れるので、そこにいないことだけで頼むと、相手が読む前に同じ人へ何度も頼むことになる
+  - 見方: `gh api "repos/O/R/issues/N/timeline?per_page=100&page=<p>" --jq '.[] | select((.event == "review_requested" and .requested_reviewer.login == "<login>") or (.event == "reviewed" and .user.login == "<login>")) | .event'` を全ページ読む。timeline は古い順なので、全ページを通した最後の行が `review_requested` なら頼まない。`reviewed` か、出力が無ければ頼む
+  - 頼む: `gh api -X POST repos/O/R/pulls/N/requested_reviewers -f 'reviewers[]=<login>'`
 - スレッドを resolve する: `gh api -X POST repos/O/R/pulls/N/ccr/comments/<スレッドの先頭の comment_id>/resolve`。1回で1スレッド
   - 手元は GraphQL の `mutation { resolveReviewThread(input: {threadId: "<reviewThreads の id>"}) { thread { isResolved } } }`
