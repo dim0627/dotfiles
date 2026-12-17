@@ -42,7 +42,7 @@ gh pr view <番号> --json title,state,files,commits
 gh pr list --state all --limit 100 --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
 
-100件返ってきたら続きが漏れているので、検索語を絞って引き直す。
+100件返ってきたら続きが漏れているので、同じ検索語のまま `--limit 1000` で引き直す（検索語を絞ると、関係する PR まで外れる）。
 
 PR を完了の根拠にするなら、`state` が `MERGED` のものに限る。`CLOSED` はマージされずに閉じたもの。
 
