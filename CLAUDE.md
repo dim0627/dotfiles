@@ -20,3 +20,4 @@ macOS向けのdotfilesリポジトリ。`Makefile` でHomebrewのインストー
 - シンボリックリンクは `Makefile` で一元管理する
 - このリポジトリの PR は、Claude が作ったものなら Claude がマージしてよい（squash）。force push はしない
 - レビューのボットは CodeRabbit だけで、push ごとに自動でレビューする。ボットのレビューは頼み直さない
+  - 例外: 無料枠の上限でスキップされたとき（CodeRabbit のコメントに `Review limit reached` と出る）は、同じコメントにある残り時間がコメントの更新時刻から過ぎるのを待って、PR に `@coderabbitai review` とコメントして1回だけ頼む。また上限なら、ボットのレビュー無しで進める
