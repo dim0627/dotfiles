@@ -19,3 +19,4 @@ macOS向けのdotfilesリポジトリ。`Makefile` でHomebrewのインストー
 
 - シンボリックリンクは `Makefile` で一元管理する
 - このリポジトリの PR は、Claude が作ったものなら Claude がマージしてよい（squash）。force push はしない
+- レビューのボットは CodeRabbit だけで、push ごとに自動でレビューする。ボットのレビューは頼み直さない
