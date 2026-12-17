@@ -56,7 +56,7 @@ allowed-tools: Agent, Skill, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, 
 grep -rIl --exclude-dir={node_modules,.git,build,Pods} -E '@sentry/|SENTRY_DSN|Crashlytics|FirebaseCrashlytics|datadog|newrelic' . 2>/dev/null | head -10
 ```
 
-**同時にプロジェクト側の蓄積を読む。** ダッシュボードの在り処・接続手順・指標の校正はここにしかない。コンテキストに載っている `MEMORY.md` の索引から関連項目の**本文を読む**、`CLAUDE.md` / `AGENTS.md` / `docs/` の運用記述を見る。⭐ **「未解決の宿題 / 既知の穴 / わざと放置した箇所」を明示的に探す。**
+**同時にプロジェクト側の蓄積を読む。** ダッシュボードの在り処・接続手順・指標の校正はここにしかない。`CLAUDE.md` / `AGENTS.md` / `docs/` の運用記述と、リポジトリにある調査用スキルの `SKILL.md`・`references/` を読む（スキルは起動せず、見出しを見て症状に合う節だけ読む）。読むのはデフォルトブランチの最新（`git fetch` の後に `git show origin/<デフォルトブランチ>:<パス>`）。手元が古いブランチだと、足されたばかりの知見が無い。コンテキストに `MEMORY.md` の索引が載っていれば、関連項目の**本文も読む**。⭐ **「未解決の宿題 / 既知の穴 / わざと放置した箇所」を明示的に探す。**
 
 検出はヒューリスティックで網羅ではない。**ヒットしなかった基盤を「使っていない」と結論づけない。** 検出結果は手順3に1行で載せ、間違っていればユーザーに訂正してもらう。
 
