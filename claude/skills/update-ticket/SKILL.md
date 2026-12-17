@@ -2,7 +2,7 @@
 name: update-ticket
 description: チケット（GitHub Issue / Linear / Notion）を、コードベースの現状に合わせて最新状態に更新する
 user-invocable: true
-allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh api repos*), Read, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
+allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh issue close*), Bash(gh api repos*), Read, Write, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
 ---
 
 コードベースの進捗をもとに、指定された GitHub Issue / Linear / Notion のチケットを最新状態に同期する。
@@ -20,9 +20,11 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(
 | バックエンド | 判別パターン | 取得コマンド |
 | --- | --- | --- |
 | GitHub | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <参照> --json number,title,body,labels,state,url` + `gh issue view <参照> --comments` |
-| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__get_issue` + `mcp__claude_ai_Linear__list_comments` |
-| Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` |
+| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__get_issue` + `mcp__claude_ai_Linear__list_comments` + 子を `mcp__claude_ai_Linear__list_issues(parentId: <ID>)` で最後のページまで（`get_issue` には子が出ない） |
+| Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments(include_resolved: true)`（決定は解決済みの議論に残りやすい） |
 | 判別不能 | — | ユーザーに確認 |
+
+Linear の子は、親の項目がどこまで進んだかを知るために読む。書き換えるのは、引数で指定されたチケットだけ。
 
 ### 2. コードベース現状の確認
 
@@ -37,8 +39,12 @@ gh pr view <番号> --json title,state,files,commits
 ```
 
 ```bash
-gh pr list --search "<チケットID or キーワード>" --json number,title,state,headRefName
+gh pr list --state all --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
+
+PR を完了の根拠にするなら、`state` が `MERGED` のものに限る。`CLOSED` はマージされずに閉じたもの。
+
+Linear は、チケット自身と子の `get_issue` の attachments にある PR も読む。Canceled・Duplicate の子と担当範囲の外の子は読まず、担当範囲の外の子は手順3の「担当外なので未確認」に入れる。孫は引かない。
 
 GitHub Issueがバックエンドの場合は、Issue本文や `closedByPullRequestsReferences` から関連PRを辿るのが簡単:
 
@@ -118,5 +124,7 @@ Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket
   - GitHub: GitHub Flavored Markdown。テーブルも安定して使える
   - Linear / Notion: テーブル記法はレンダリング互換性が低いため、箇条書き・見出し・太字を優先する
 - フラットな構造を保つ
-- ステータス変更（Open→Closed/Done等）はユーザーに確認してから行う
+- チケットを閉じる・Done・Canceled にするのは、ユーザーに聞いてから行う。閉じると一覧から消えるのに、コードからは残りの作業が無いと言い切れないため
+  - 聞くのは、担当範囲の項目が全部実装済みのとき（「変更あり」でも、今の形で実装済みなら入る）。本文を書き戻した後に1回聞き、担当外で未確認の項目があれば添える。答えが無ければ開けたまま終える
+  - GitHub は `gh issue close <番号 or URL>`、Linear は `save_issue` の `state` に、そのチームの完了の状態名（`mcp__claude_ai_Linear__list_issue_statuses` で引く）を渡す。Notion は状態のプロパティを、`notion-fetch` で見た選択肢の名前で `notion-update-page` に渡す
 - 更新案に「🖼 図」の節があれば、本文を書き戻した後に `ticket-order-diagram` スキルを呼んで図を差し替える
