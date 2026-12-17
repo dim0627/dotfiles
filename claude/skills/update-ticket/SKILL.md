@@ -39,8 +39,10 @@ gh pr view <番号> --json title,state,files,commits
 ```
 
 ```bash
-gh pr list --state all --search "<チケットID or キーワード>" --json number,title,state,headRefName
+gh pr list --state all --limit 100 --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
+
+100件返ってきたら続きが漏れているので、検索語を絞って引き直す。
 
 PR を完了の根拠にするなら、`state` が `MERGED` のものに限る。`CLOSED` はマージされずに閉じたもの。
 
@@ -126,5 +128,5 @@ Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket
 - フラットな構造を保つ
 - チケットを閉じる・Done・Canceled にするのは、ユーザーに聞いてから行う。閉じると一覧から消えるのに、コードからは残りの作業が無いと言い切れないため
   - 聞くのは、担当範囲の項目が全部実装済みのとき（「変更あり」でも、今の形で実装済みなら入る）。本文を書き戻した後に1回聞き、担当外で未確認の項目があれば添える。答えが無ければ開けたまま終える
-  - GitHub は `gh issue close <番号 or URL>`、Linear は `save_issue` の `state` に、そのチームの完了の状態名（`mcp__claude_ai_Linear__list_issue_statuses` で引く）を渡す。Notion は状態のプロパティを、`notion-fetch` で見た選択肢の名前で `notion-update-page` に渡す
+  - GitHub は `gh issue close <URL>`（番号だけだと、別リポジトリの Issue のときに今のリポジトリの同じ番号を閉じる）、Linear は `save_issue` の `state` に、そのチームの完了の状態名（`mcp__claude_ai_Linear__list_issue_statuses` で引く）を渡す。Notion は状態のプロパティを、`notion-fetch` で見た選択肢の名前で `notion-update-page` に渡す
 - 更新案に「🖼 図」の節があれば、本文を書き戻した後に `ticket-order-diagram` スキルを呼んで図を差し替える
