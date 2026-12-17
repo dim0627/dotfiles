@@ -34,14 +34,14 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 - 親の子を `list_issues(parentId: <親>)` で引く。孫は子ごとにもう一度引く（`get_issue` には子が出ない）
 - 子と孫ごとに `get_issue(<ID>, includeRelations: true)` で本文・attachments・blocks / blockedBy を読む
 - 親の本文に参考で出てくる他チームのチケットも、同じ `get_issue(<ID>, includeRelations: true)` で attachments（PR）と blocks / blockedBy を読む
-- PR は、本文の箇条に出てくるものと、子と孫の attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
+- PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
 - API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api repos/<owner>/<repo>/pulls/<番号>/files --jq '.[].filename'` で引き、OAS のファイル（OpenAPI の定義）に触れているかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルを変えていれば、手順3の `OAS` に入れる
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す
 
 箱の種類は Linear の状態で決める。
 
 - Done → `done`、In Review → `review`、それ以外の未完了（Backlog・Todo・In Progress）→ `todo`
-- 箱にする子か孫の PR が全部マージ済みなら、Linear の状態が Done に動く前でも `done` にする（マージの直後は、GitHub との連携が状態を動かすまでの間がある）。マージされずに閉じた PR は数えず、マージ済みが1本も無ければ当てはまらない（例: #11 #12 がマージ済みで #13 が下書きなら、Linear の状態のまま）
+- 箱にする子か孫の PR（その箱の PR の行に書く孫の PR も含む）が全部マージ済みなら、Linear の状態が Done に動く前でも `done` にする（マージの直後は、GitHub との連携が状態を動かすまでの間がある）。マージされずに閉じた PR は数えず、マージ済みが1本も無ければ当てはまらない（例: #11 #12 がマージ済みで #13 が下書きなら、Linear の状態のまま）
 - 他チームのチケットを参考に出すなら、Linear の状態や PR のマージによらず `app`（点線）。他チームの箱を見分けるのが先で、状態は PR の行で読める
 - Canceled と Duplicate は載せない
 - PR の行は、PR の状態を `merged_at` がある →「マージ済み」、`draft: true` →「下書き」、それ以外の open →「レビュー中」と書く（例: `#123 マージ済み`）。`state: closed` で `merged_at` が null の PR はマージされずに閉じたもので、書かない
