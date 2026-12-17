@@ -16,6 +16,7 @@ const SPLIT=955;            // 左右を分ける縦線の x。右の列を使�
 const HEAD=[[20,"順番があるもの（左が出てから右に着手）"],[980,"他を待たずに進められるもの"]];
 const LEGEND=[980,300];     // 凡例の左上
 // [x, y, ID, 題, 説明1, 説明2, PR の行, 担当, 種類] 種類: done / review / todo / app
+// PR の行は文字列か、1行に収まらないときは行ごとの配列。配列の行の数だけ箱が縦に伸びる
 const N={
  A:[20,40,"ABC-101","列を足す","設定の列を足す","","#101 マージ済み","Sato","done"],
  B:[340,40,"ABC-102","設定の API","設定を読み書きする","","#102 レビュー中","Sato","review"],
@@ -28,7 +29,9 @@ const OAS=new Set(["ABC-102"]);
 const RED="#e4002b",MUTE="#666";
 const ST={done:["#e7f6ec","#15803d","Done"],review:["#fff4d6","#b45309","In Review"],todo:["#fff","#111","Todo"]};
 const W=270,H=104;
-const hOf=k=>k==="app"?72:H;
+const prL=pr=>Array.isArray(pr)?pr:pr?[pr]:[];
+// 他チームの箱は、説明2と PR の行が無ければ低くする
+const hOf=n=>n[8]==="app"&&!n[5]&&!n[6]?72:H+17*Math.max(prL(n[6]).length-1,0);
 const s=document.getElementById('s');
 s.setAttribute("width",SIZE[0]);s.setAttribute("height",SIZE[1]);s.setAttribute("viewBox",`0 0 ${SIZE[0]} ${SIZE[1]}`);
 let o='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#111"/></marker></defs>';
@@ -36,9 +39,10 @@ HEAD.forEach(([x,t])=>{o+=`<text x="${x}" y="14" font-size="15" font-weight="700
 const dateX=(SPLIT??SIZE[0])-15;
 o+=`<text x="${dateX}" y="14" font-size="13" font-weight="700" fill="${MUTE}" text-anchor="end">最終更新 ${UPDATED}</text>`;
 if(SPLIT!==null)o+=`<line x1="${SPLIT}" y1="0" x2="${SPLIT}" y2="${SIZE[1]-5}" stroke="#ccc"/>`;
-E.forEach(([a,b])=>{const p=N[a],q=N[b];const x1=p[0]+W,y1=p[1]+hOf(p[8])/2,x2=q[0]-4,y2=q[1]+hOf(q[8])/2;o+=`<path d="M${x1} ${y1} C${x1+28} ${y1} ${x2-28} ${y2} ${x2} ${y2}" fill="none" stroke="#111" stroke-width="1.8" marker-end="url(#ah)"/>`;});
-Object.values(N).forEach(([x,y,id,t,d1,d2,pr,who,k])=>{
- const app=k==="app",h=hOf(k),st=ST[k];
+E.forEach(([a,b])=>{const p=N[a],q=N[b];const x1=p[0]+W,y1=p[1]+hOf(p)/2,x2=q[0]-4,y2=q[1]+hOf(q)/2;o+=`<path d="M${x1} ${y1} C${x1+28} ${y1} ${x2-28} ${y2} ${x2} ${y2}" fill="none" stroke="#111" stroke-width="1.8" marker-end="url(#ah)"/>`;});
+Object.values(N).forEach(n=>{
+ const [x,y,id,t,d1,d2,pr,who,k]=n;
+ const app=k==="app",h=hOf(n),st=ST[k];
  const fill=st?st[0]:"#fff",stroke=app?MUTE:st[1];
  o+=`<rect x="${x}" y="${y}" width="${W}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${app?1.2:2}" ${app?'stroke-dasharray="5 4"':''}/>`;
  o+=`<text x="${x+12}" y="${y+19}" font-size="12" font-weight="700" fill="${app?MUTE:'#111'}">${id}${st?`<tspan fill="${st[1]}">  ${st[2]}</tspan>`:''}</text>`;
@@ -46,7 +50,7 @@ Object.values(N).forEach(([x,y,id,t,d1,d2,pr,who,k])=>{
  o+=`<text x="${x+12}" y="${y+39}" font-size="14" font-weight="700" fill="${app?MUTE:'#111'}">${t}</text>`;
  o+=`<text x="${x+12}" y="${y+58}" font-size="11.5" fill="${app?MUTE:'#333'}">${d1}</text>`;
  if(d2)o+=`<text x="${x+12}" y="${y+75}" font-size="11.5" fill="#333">${d2}</text>`;
- if(pr)o+=`<text x="${x+12}" y="${y+94}" font-size="11.5" font-weight="700" fill="#1d4ed8">${pr}</text>`;
+ prL(pr).forEach((l,i)=>{o+=`<text x="${x+12}" y="${y+94+17*i}" font-size="11.5" font-weight="700" fill="#1d4ed8">${l}</text>`;});
  if(OAS.has(id))o+=`<rect x="${x+W-62}" y="${y+27}" width="52" height="18" rx="9" fill="#1d4ed8"/><text x="${x+W-36}" y="${y+40}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">OAS</text>`;
 });
 o+=`<g transform="translate(${LEGEND[0]},${LEGEND[1]})">
