@@ -35,7 +35,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 - 子と孫ごとに `get_issue(<ID>, includeRelations: true)` で本文・attachments・blocks / blockedBy を読む
 - 親の本文に参考で出てくる他チームのチケットも、同じ `get_issue(<ID>, includeRelations: true)` で attachments（PR）と blocks / blockedBy を読む
 - PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
-- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api repos/<owner>/<repo>/pulls/<番号>/files --jq '.[].filename'` で引き、OAS のファイル（OpenAPI の定義）に触れているかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルを変えていれば、手順3の `OAS` に入れる
+- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[].filename'` を、100件未満のページまで全部引き、OAS のファイル（OpenAPI の定義）に触れているかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルを変えていれば、手順3の `OAS` に入れる
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す
 
 箱の種類は Linear の状態で決める。
@@ -58,7 +58,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 
 - 前回の HTML を探す。shu があれば `shu find --ref linear:<親>` でタスクを引き、`shu path <task>` の下の artifacts にある `*-order.html` を、同じファイル名のまま scratchpad にコピーする
 - 見つからなければ [references/template.html](references/template.html) を `<name>-order.html` として scratchpad にコピーする
-- 前回の HTML の変数が template と違えば（`HEAD` が無いなど）、template に移さず前回の書き方のまま直す。図を広げるときは、その HTML に書いてある幅・高さの数字を上げる
+- 前回の HTML の変数が template と違えば（`HEAD` が無いなど）、template に移さず前回の書き方のまま直す。例外は PR の行の描き方で、前回の HTML に `prL` が無ければ、template の `prL`・`hOf` と、それを使う矢印・箱・PR の行の描画を写す（写すのは描画だけで、template のデータは写さない。変数の名前は前回の HTML に合わせる）。古い描画のままだと、PR の行を配列にしても改行されず、`app` の箱では PR の行が箱の外に出る。図を広げるときは、その HTML に書いてある幅・高さの数字を上げる
 
 完了: scratchpad に HTML がある。
 
