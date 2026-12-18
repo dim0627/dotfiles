@@ -2,7 +2,7 @@
 name: update-ticket
 description: チケット（GitHub Issue / Linear / Notion）を、コードベースの現状に合わせて最新状態に更新する
 user-invocable: true
-allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh issue close*), Bash(gh api repos*), Bash(git fetch*), Bash(git symbolic-ref*), Bash(git show*), Bash(git grep*), Bash(git log*), Read, Write, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
+allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh issue close*), Bash(gh api repos*), Bash(git fetch*), Bash(git remote set-head*), Bash(git symbolic-ref*), Bash(git show*), Bash(git grep*), Bash(git log*), Read, Write, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
 ---
 
 コードベースの進捗をもとに、指定された GitHub Issue / Linear / Notion のチケットを最新状態に同期する。
@@ -24,7 +24,7 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments(include_resolved: true)`（決定は解決済みの議論に残りやすい） |
 | 判別不能 | — | ユーザーに確認 |
 
-GitHub の URL と `owner/repo#N` は、そこから owner/repo を取り、このスキルの `gh issue`・`gh pr` のコマンドに全部 `-R <owner>/<repo>` を付けて番号で引く。番号だけだと、今のリポジトリの同じ番号を読むため。`#N` と数字だけなら、今のリポジトリのチケットとして扱う。
+GitHub の URL と `owner/repo#N` は、そこから owner/repo を取り、このスキルの `gh issue` のコマンドに全部 `-R <owner>/<repo>` を付けて番号で引く。番号だけだと、今のリポジトリの同じ番号を読むため。`#N` と数字だけなら、今のリポジトリのチケットとして扱う。`gh pr` の `-R` はチケットのリポジトリでなく、`gh pr view` なら PR の URL の owner/repo、`gh pr list` の検索なら担当のコードがあるリポジトリを付ける（Issue と PR のリポジトリが違うことがある）。
 
 Linear の子は、親の項目がどこまで進んだかを知るために読む。書き換えるのは、引数で指定されたチケットだけ。
 
@@ -32,18 +32,18 @@ Linear の子は、親の項目がどこまで進んだかを知るために読�
 
 チケット内容を起点に、関連するコードの現状を把握する。読むのは、ユーザーの担当範囲の項目だけ。他チームや別のリポジトリが担当する項目（例: サーバーの担当ならアプリの項目）は読みに行かない。担当範囲がチケットと今のリポジトリから決まらなければ、読む前にユーザーに聞く。
 
-コードは、デフォルトブランチの最新で読む。`git fetch origin` の後、`git symbolic-ref --short refs/remotes/origin/HEAD` で出た `origin/<ブランチ>` を、`git show origin/<ブランチ>:<パス>` と `git grep <語> origin/<ブランチ>` で読む。実装が入ったコミットは `git log origin/<ブランチ> -- <パス>` で引く。手元の作業ツリーにはマージ前の変更があり、それを「実装済み」と読まないため。
+コードは、デフォルトブランチの最新で読む。`git fetch origin` と `git remote set-head origin --auto`（`origin/HEAD` は fetch では更新されず、デフォルトブランチを変えたリポジトリでは古いブランチを指したまま残る。落ちたら古いブランチを読むことになるので、コードを読まずにそう報告して止まる）の後、`git symbolic-ref --short refs/remotes/origin/HEAD` で出た `origin/<ブランチ>` を、`git show origin/<ブランチ>:<パス>` と `git grep <語> origin/<ブランチ>` で読む。実装が入ったコミットは `git log origin/<ブランチ> -- <パス>` で引く。手元の作業ツリーにはマージ前の変更があり、それを「実装済み」と読まないため。
 
 #### 2.1 チケットに紐づくPR・ブランチの確認
 
 チケットに GitHub PR のリンクやブランチ名が含まれている場合、PR から変更内容を把握する:
 
 ```bash
-gh pr view <番号> -R <owner>/<repo> --json title,state,files,commits
+gh pr view <番号> -R <PR の URL の owner/repo> --json title,state,files,commits
 ```
 
 ```bash
-gh pr list -R <owner>/<repo> --state all --limit 100 --search "<チケットID or キーワード>" --json number,title,state,headRefName
+gh pr list -R <担当のコードの owner/repo> --state all --limit 100 --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
 
 100件返ってきたら続きが漏れているので、同じ検索語のまま `--limit 1000` で引き直す（検索語を絞ると、関係する PR まで外れる）。それでも1000件返ったら、GitHub の検索はそれより先を返さないので、引き直さずに、検索語が広すぎると報告して、更新案を出さずに止まる。
