@@ -12,7 +12,7 @@ svg text{font-family:"Noto Sans JP",sans-serif}
 // ===== データ（ここだけ直す） =====
 const UPDATED="2026-01-01";
 const SIZE=[1272,560];      // SVG の幅・高さ。箱を足して下にはみ出したら高さを上げる
-const SPLIT=955;            // 左右を分ける縦線の x。右の列を使わないなら null
+const SPLIT=955;            // 左右を分ける縦線の x。右の列を使わないなら null にし、HEAD の2つ目も消す
 const HEAD=[[20,"順番があるもの（左が出てから右に着手）"],[980,"他を待たずに進められるもの"]];
 const LEGEND=[980,300];     // 凡例の左上
 // [x, y, ID, 題, 説明1, 説明2, PR の行, 担当, 種類] 種類: done / review / todo / app
