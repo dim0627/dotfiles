@@ -35,7 +35,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 - 子と孫ごとに `get_issue(<ID>, includeRelations: true)` で本文・attachments・blocks / blockedBy を読む
 - 親の本文に参考で出てくる他チームのチケットも、同じ `get_issue(<ID>, includeRelations: true)` で attachments（PR）と blocks / blockedBy を読む
 - PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
-- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[] | .status + " " + .filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルでリクエスト・レスポンスの項目か入口を変えていれば、手順3の `OAS` に入れる。OAS のファイルの説明文・例だけの変更は数えない
+- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[] | .status + " " + .filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。触れていれば、そのファイルが出たページを同じ URL で引き直し、`--jq '.[] | select(.filename == "<ファイル>") | .patch'` で差分を読む。`patch` が `null`（差分が大きいと返らない）なら、PR が分かれた地点の SHA を `gh api repos/<owner>/<repo>/compare/<base.sha>...<head.sha> --jq .merge_base_commit.sha` で取り（`base.sha`・`head.sha` は `gh api repos/<owner>/<repo>/pulls/<番号> --jq '.base.sha, .head.sha'`）、その SHA と `head.sha` で `gh api -H 'Accept: application/vnd.github.raw' "repos/<owner>/<repo>/contents/<ファイル>?ref=<SHA>"` を引いて `diff` で比べる。`base.sha` で比べると、PR の後に base に入った別の変更まで混ざる。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルでリクエスト・レスポンスの項目か入口を変えていれば、手順3の `OAS` に入れる。OAS のファイルの説明文・例だけの変更は数えない
   - 下の決まりで孫の箱に置き換えた子は、孫ごとに本文と PR で決める。子の本文にだけ API の形を変えると書いてあり、どの孫にも当たらなければ、その子の孫の全部を `OAS` に入れる。印が消えると、API の変更を見落とすため
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す（下の決まりで孫の箱に置き換えた子は足さない）
 
@@ -80,6 +80,7 @@ HTML の `<script>` の先頭にあるデータを直す。
 - `OAS`: 手順1で API の形が変わると分かったチケットの ID。青い印が付く。無ければ空の `Set`
 - `HEAD`・`SIZE`・`SPLIT`・`LEGEND`: 見出しと図の大きさ。箱を足して凡例や下端にかかったら動かす
   - 右の列（他を待たずに進められるもの）に置く箱が無ければ、`SPLIT` を null にし、`HEAD` の2つ目の見出しも消す
+  - 右の列に置く箱があるのに `SPLIT` が null なら（前の回で消した）、`SPLIT` と `HEAD` の2つ目の見出しを template の値で戻す。左の列の箱が template の `SPLIT` より右まであれば、`SPLIT`・見出し・右の列の箱の x を、template と同じ間隔（`SPLIT` は左の列の右端＋25、見出しと箱は `SPLIT`＋25）でまとめてずらし、`SIZE` の幅も同じだけ上げる
 
 完了: 手順1で箱にすると決めた全チケットが `N` に入り、待つ関係が全部 `E` にあり、`UPDATED` が今日。
 
