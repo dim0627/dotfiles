@@ -70,6 +70,7 @@ plan の順番に、PR を1本ずつ次のように回す。
    - 想定外の決めごとが出たときの線引き（手順4）。外から見える決定に当たったら、推奨案と理由を付けて返させる。本体が仮決めして続けさせる
    - 返してほしいもの: 変えたこと、確かめたこと（実際に流したコマンドと結果）、自分で決めたこと
 3. **本体でレビューする。** `/code-review`（args は `medium --include-nits <base>...HEAD`）と `security-review` を並列に流す。
+   - 流す前に `git status --porcelain` が空なのを見る。`/code-review` は範囲で見るので、未コミットの変更は対象から外れる。空でなければ実装役にコミットさせる。直した差分を流し直す前も同じ
    - `security-review` は fork（Agent の `subagent_type: "fork"`）に任せ、`/code-review` は本体で流す
    - `security-review` は、差分が認証・認可、外部入力、外部 I/O、secrets、依存追加に触れる PR だけで流す
    - 直すべき指摘は、実装役のサブエージェントに戻して直させる（`SendMessage` で同じエージェントに続けて頼む）。直した差分（`git diff <直す前のSHA>..HEAD`）に `/code-review` をもう一度流すかは、CLAUDE.md の「作業後」の基準に従う（nits だけの直しには流さない）

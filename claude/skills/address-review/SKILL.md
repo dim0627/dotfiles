@@ -175,7 +175,7 @@ gh api repos/{owner}/{repo}/pulls/comments/{id} --jq '{path: .path, line: .line,
 2. `review-code` のレンズが担当しているのに拾えなかった → 既存のレンズの見落とし
 3. どのレンズも担当していない種類 → 新しいレンズの候補
 4. `review-code` に渡す入力（差分・仕様・規約）からは分からない（本番のデータ・環境・口頭の決定）→ Issue に置かない
-5. その PR を `review-code` で見ていない（`/code-review` だけで見た）→ 1に当たらなければ、2と3の代わりにこれを付け、Issue に置かない。見落としたのは公式のレビューで、レンズではない
+5. その PR に `review-code` のレンズを撒いていない（`/code-review` だけで見た、または `review-code` が軽い道に回った）→ 1に当たらなければ、2と3の代わりにこれを付け、Issue に置かない。見落としたのは公式のレビューで、レンズではない
 
 2と3は、`review-code` の学びを集める Issue に1件1コメントで置く。Issue は dotfiles の 69 番（`git -C "$(readlink -f ~/.claude/skills/address-review)" remote get-url origin` のリポジトリ）。
 
