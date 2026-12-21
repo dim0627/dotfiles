@@ -8,7 +8,7 @@ user-invocable: true
 
 エージェントが読む文書の変更をレビューする。文書は動かして確かめられないので、コードのレビュー（`review-code`）のレンズを当てると、失敗の場面をいくらでも作れてしまう。ここでは、場面を決めて手順をたどらせることを、文書にとってのテストにする。
 
-対象は、作業ツリーかブランチの差分のうち、スキル（`SKILL.md`・references）と CLAUDE.md・AGENTS.md。スキルの中のスクリプト（`scripts/` など）の変更は、この手順とは別に `review-code` にかける。
+対象は、作業ツリーかブランチの差分のうち、スキル（`SKILL.md`・references）と CLAUDE.md・AGENTS.md。スキルの中のスクリプト（`scripts/` など）の変更は、この手順とは別に `/code-review` にかける。
 
 ## 1. 書き方を見る
 
