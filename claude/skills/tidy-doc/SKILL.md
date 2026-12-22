@@ -16,9 +16,11 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | バックエンド | 判別パターン | 取得 |
 | --- | --- | --- |
 | GitHub Issue | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <参照> --json number,title,body,url` + `gh issue view <参照> --comments` |
-| Linear | `XXX-123` / `linear.app` URL / コメント ID | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`description`・`comments`（`body`・`author`・`replies`）を選ぶ。`comments` には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
+| Linear | `XXX-123` / `linear.app` URL | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`description`・`comments`（`body`・`author`・`replies`）を選ぶ。`comments` には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments` |
 | Markdown | `.md` のファイルパス | `Read` |
+
+UUID だけなら Notion のページとして引く。見つからないか、Linear のコメントの ID だと分かっていれば、チケットの URL をユーザーに聞く（コメントの ID だけでは Linear から引けない）。
 
 完了条件: 表の取得手段で、本文とコメントを全部取得してあること。
 
@@ -29,15 +31,17 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 - **🔁 重複**: 同じ事実が複数箇所にある
 - **🔢 数字**: サマリ・本文・推奨手順などでカウントが食い違う（例: サマリ「軽 13」/ 本文「軽 12」）
 - **📅 状態**: 時系列が食い違う（「Phase A 着手予定」と「Phase A 完了」が同居）、完了済みで役目を終えた記述が残っている
-- **📛 参照**: PR・ファイル・関数・コメント ID への言及が実態とずれている。ドキュメントの外と突き合わせる観点なので、言及を 1 つずつ `gh pr view` / `Glob` / `Grep` で実物確認する
+- **📛 参照**: PR・ファイル・関数・コメント ID への言及が実態とずれている。ドキュメントの外と突き合わせる観点なので、言及を 1 つずつ `gh pr view` / `Glob` / `Grep` で実物確認する。`gh pr view` には PR の URL か `-R <owner>/<repo>` を付ける（番号だけだと、今のリポジトリの同じ番号の PR を読む）。どのリポジトリの PR か決まらなければ ❓ 要確認に回す
 
 食い違いは**正本**で決着させる: 数字は詳細セクションを数え直した値、状態と参照は実物確認の結果。正本が決まらない項目は ❓ 要確認に回す。
 
-完了条件: 全セクションを 4 観点で見終え、📛 の言及がすべて実物確認済み。
+完了条件: 全セクションを 4 観点で見終え、📛 の言及がすべて、実物確認済みか ❓ 要確認に入っている。
 
 ### 3. 整理案の提示
 
 該当のない観点は省く。各項目に**根拠**（数え直した結果・PR の状態・commit 等）を添える。
+
+コメントは、ユーザー本人が書いたものだけを直す（本人かは、Linear は `GetCurrentUser`、GitHub は `gh api user --jq .login` で確かめる）。他の人のコメントは承認されても書き換えず、整理案と報告に「書いた本人に頼む」と添えて並べる。
 
 ```markdown
 ## 🧹 ドキュメント整理案
@@ -78,4 +82,4 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | Notion ページ | `mcp__claude_ai_Notion__notion-update-page` |
 | Markdown ファイル | `Edit` |
 
-完了条件: 反映後の文書を読み直し、承認された項目がすべて反映され、承認されていない項目は元のままだと確かめたこと。
+完了条件: 反映後の文書を読み直し、承認された項目が、❓ 要確認と他の人のコメントを除いてすべて反映され、それ以外は元のままだと確かめたこと。
