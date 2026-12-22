@@ -113,12 +113,15 @@ def verdict_events(latest):
     return [(f"V{r['id']}", f"{words[r['state']]} {who}") for who, r in latest.items() if r["state"] in words]
 
 
-def latest_runs(runs):
-    """A rerun replaces the old run of the same workflow run. Two workflows can have a job of the
-    same name, so the suite is part of the key."""
+def latest_runs(runs, workflow_runs):
+    """A rerun or a relabel leaves the old run in the list; only the newest counts. Two workflows
+    can have a job of the same name, and all of them belong to one app, so the workflow is part
+    of the key."""
+    workflow_of = {w["check_suite_id"]: w["workflow_id"] for w in workflow_runs}
     latest = {}
     for r in sorted(runs, key=lambda r: r["id"]):
-        latest[r["check_suite"]["id"], r["name"]] = r
+        workflow = workflow_of.get((r["check_suite"] or {}).get("id"))
+        latest[workflow, (r["app"] or {}).get("id"), r["name"]] = r
     return list(latest.values())
 
 
@@ -138,6 +141,7 @@ def looks_mergeable(pull, latest, runs, statuses, need_approval):
     return (
         ("APPROVED" in states or not need_approval)
         and "CHANGES_REQUESTED" not in states
+        and not ci_events(runs, statuses)
         and all(r["status"] == "completed" for r in runs)
         and all(s["state"] != "pending" for s in statuses)
         and pull["mergeable_state"] in ("clean", "has_hooks", "behind")
@@ -176,7 +180,8 @@ def check_pr(repo, number, seen, need_approval):
     author, sha = por.login(pull["user"]), pull["head"]["sha"]
     reviews = por.gh_pages(f"{base}/reviews")
     latest = verdicts(reviews)
-    runs = latest_runs(por.gh_pages(f"repos/{repo}/commits/{sha}/check-runs"))
+    workflow_runs = get(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
+    runs = latest_runs(por.gh_pages(f"repos/{repo}/commits/{sha}/check-runs"), workflow_runs)
     statuses = get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
     summary_open = any(item.startswith("bot summary (") for item in por.open_items(repo, number)[1])
 
@@ -190,10 +195,13 @@ def check_pr(repo, number, seen, need_approval):
     elif pull["mergeable"]:
         seen.discard(f"{number} {conflict}")
     if looks_mergeable(pull, latest, runs, statuses, need_approval):
-        # The key changes when a comment is answered, and when CI registers after a push.
-        # It leaves out the base: on a busy base it would wake the session at every check.
-        situation = digest(" ".join([str(bool(runs or statuses)), *sorted(key for key, _ in talk)]))
-        events.append((f"M{sha[:7]}:{situation}", "looks mergeable"))
+        # Told again when a comment comes or is answered, and when more of CI has finished.
+        # The base is left out: on a busy base it would wake the session at every check.
+        parts = [key for key, _ in talk] + [str(r["id"]) for r in runs + statuses]
+        key = f"M{sha[:7]}:{digest(' '.join(sorted(parts)))}"
+        # Only the last situation is remembered, so coming back to an earlier one is news.
+        seen -= {s for s in seen if s.startswith(f"{number} M") and s != f"{number} {key}"}
+        events.append((key, "looks mergeable"))
     return events, True
 
 

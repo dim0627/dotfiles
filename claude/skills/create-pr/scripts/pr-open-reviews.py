@@ -54,7 +54,7 @@ from datetime import datetime, timedelta
 RUN_SCOPED_BOTS = {"github-actions[bot]"}
 RUN_WINDOW = timedelta(seconds=60)
 LABEL_THREAD = re.compile(r"(ask|imo|nits?):", re.IGNORECASE)
-_ACK_WORD = r"(lgtm|ty|thx|thanks|thank you|looks good( to me)?|ありがとう(ございます|ございました)?|了解(です|しました)?|:\+1:|:pray:|:tada:|👍|🙏|🎉)(\s*です)?"
+_ACK_WORD = r"(lgtm|ty|thx|thanks|thank you|looks good( to me)?|ありがとう(ございます|ございました)?|了解(しました)?|:\+1:|:pray:|:tada:|👍|🙏|🎉)(\s*です)?"
 # Skin tones and U+FE0F follow an emoji, so they pass as gap characters.
 _ACK_GAP = r"[\s!.,~。、！〜～\U0001F3FB-\U0001F3FF\uFE0F]*"
 ACK = re.compile(rf"{_ACK_GAP}{_ACK_WORD}({_ACK_GAP}{_ACK_WORD})*{_ACK_GAP}", re.IGNORECASE)

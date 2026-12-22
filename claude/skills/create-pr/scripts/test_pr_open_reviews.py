@@ -204,7 +204,9 @@ class OpenItems(unittest.TestCase):
 
     def test_thanks_with_more_or_a_question_stays_open(self):
         bodies = ["LGTM, but rename x", "lgtm?", "type hints please", "thanks, one nit: y", "LGTM 🏺", "LGTM 🐀",
-                  "LGTMですが x を直してください", "LGTM、ここ直してほしいです", "了解ですが x はどうなりますか"]
+                  "LGTMですが x を直してください", "LGTM、ここ直してほしいです", "了解ですが x はどうなりますか",
+                  # Slow to reject if a word can match in two ways.
+                  "了解です" * 28 + "x"]
         reviews = [{"user": user("rev"), "state": "COMMENTED", "body": b, "submitted_at": "2026-01-01T00:00:01Z"} for b in bodies]
         comments = [{"user": user("rev2"), "body": b, "created_at": "2026-01-01T00:00:02Z"} for b in bodies]
         self.assertEqual(self.items(issue_comments=comments, reviews=reviews),
