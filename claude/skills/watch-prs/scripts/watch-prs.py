@@ -115,9 +115,9 @@ def verdict_events(latest):
 
 def latest_runs(runs, workflow_runs):
     """A rerun or a relabel leaves the old run in the list; only the newest counts. Two workflows
-    can have a job of the same name, and one workflow can run for both push and pull_request, so
+    can have a job of the same name, and one workflow can run for both a push and its PR, so
     both are part of the key. A skipped run replaces nothing: adding any label makes one."""
-    workflow_of = {w["check_suite_id"]: (w["workflow_id"], w["event"]) for w in workflow_runs}
+    workflow_of = {w["check_suite_id"]: (w["workflow_id"], w["event"] == "push") for w in workflow_runs}
     latest = {}
     for r in sorted(runs, key=lambda r: (r["conclusion"] != "skipped", r["id"])):
         workflow = workflow_of.get((r["check_suite"] or {}).get("id"))
@@ -141,10 +141,10 @@ def looks_mergeable(pull, latest, runs, statuses, need_approval):
     return (
         ("APPROVED" in states or not need_approval)
         and "CHANGES_REQUESTED" not in states
-        and not ci_events(runs, statuses)
         and all(r["status"] == "completed" for r in runs)
         and all(s["state"] != "pending" for s in statuses)
-        and pull["mergeable_state"] in ("clean", "has_hooks", "behind")
+        # clean already means no failed check. behind says nothing about the checks.
+        and (pull["mergeable_state"] in ("clean", "has_hooks") or (pull["mergeable_state"] == "behind" and not ci_events(runs, statuses)))
     )
 
 
@@ -203,15 +203,19 @@ def check_pr(repo, number, seen, need_approval):
         events.append((conflict, f"conflict with {pull['base']['ref']}"))
     elif pull["mergeable"]:
         seen.discard(f"{number} {conflict}")
+    told = {s for s in seen if s.startswith(f"{number} M")}
     if looks_mergeable(pull, latest, runs, statuses, need_approval):
         # Told again when a comment comes or is answered, and when more of CI has finished.
         # The base is left out: on a busy base it would wake the session at every check.
-        parts = [key for key, _ in talk] + [r["name"] for r in runs if r["conclusion"] != "skipped"]
+        parts = [key for key, _ in talk] + [f"{r['name']}:{r['conclusion']}" for r in runs if r["conclusion"] != "skipped"]
         parts += [s["context"] for s in statuses]
         key = f"M{sha[:7]}:{digest(' '.join(sorted(parts)))}"
         # Only the last situation is remembered, so coming back to an earlier one is news.
-        seen -= {s for s in seen if s.startswith(f"{number} M") and s != f"{number} {key}"}
+        seen -= told - {f"{number} {key}"}
         events.append((key, "looks mergeable"))
+    elif ci_events(runs, statuses):
+        # Green again after a failure is news too.
+        seen -= told
     return events, True
 
 

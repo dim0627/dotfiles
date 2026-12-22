@@ -108,6 +108,10 @@ class Ci(unittest.TestCase):
         got = wp.latest_runs([run(1, conclusion="failure"), run(2, suite=2)], [workflow(1, 10, "push"), workflow(2, 10)])
         self.assertEqual(sorted(r["id"] for r in got), [1, 2])
 
+    def test_another_pr_event_of_the_workflow_replaces(self):
+        got = wp.latest_runs([run(1, conclusion="failure"), run(2, suite=2)], [workflow(1, 10), workflow(2, 10, "pull_request_review")])
+        self.assertEqual([r["id"] for r in got], [2])
+
     def test_a_skipped_run_replaces_nothing(self):
         for real in (run(1, conclusion="failure"), run(1, conclusion=None, status="in_progress")):
             self.assertEqual(wp.latest_runs([real, run(2, conclusion="skipped")], []), [real])
@@ -136,9 +140,11 @@ class Mergeable(unittest.TestCase):
         self.assertTrue(self.ok(verdicts=(), need_approval=False))
         self.assertFalse(self.ok(verdicts=("APPROVED", "CHANGES_REQUESTED")))
         self.assertFalse(self.ok(runs=[run(1, status="queued")]))
-        self.assertFalse(self.ok(runs=[run(1, conclusion="failure")]))
+        # A failed check whose rerun was skipped on purpose: GitHub calls the PR clean.
+        self.assertTrue(self.ok(runs=[run(1, conclusion="failure")]))
+        self.assertFalse(self.ok("behind", runs=[run(1, conclusion="failure")]))
+        self.assertFalse(self.ok("behind", statuses=[status(1, "failure")]))
         self.assertFalse(self.ok(statuses=[status(1, "pending")]))
-        self.assertFalse(self.ok(statuses=[status(1, "failure")]))
 
 
 class CheckPr(unittest.TestCase):
@@ -183,6 +189,8 @@ class CheckPr(unittest.TestCase):
         self.assertNotEqual(plain, self.mergeable_key(comments=[note(2, ANN, "wait", "2")]))
         self.assertNotEqual(plain, self.mergeable_key(runs=[run(1), run(2, "slow")]))
         self.assertEqual(plain, self.mergeable_key(runs=[run(7), run(8, "labeled", "skipped")]))
+        self.assertNotEqual(plain, self.mergeable_key(runs=[run(1, conclusion="cancelled")]))
+        self.assertEqual(self.mergeable_key(statuses=[status(5, "success")]), self.mergeable_key(statuses=[status(6, "success")]))
         self.assertNotEqual(plain, self.mergeable_key(statuses=[status(5, "success")]))
 
     def test_mergeable_is_told_again_after_a_comment_is_answered(self):
@@ -190,6 +198,14 @@ class CheckPr(unittest.TestCase):
         for comments in ([], [], [note(2, ANN, "wait", "2")], [note(2, ANN, "wait", "2"), note(3, ME, "answer", "3")], []):
             told.append("7 looks mergeable" in wp.new_events("7", self.check(seen, approved, comments=comments)[0], seen))
         self.assertEqual(told, [True, False, True, True, False])
+
+    def test_mergeable_is_told_again_after_ci_turns_green(self):
+        seen, approved, told = {"77 Mx"}, [note(1, ANN, "", "1", "APPROVED")], []
+        for conclusion, state in (("success", "clean"), ("failure", "unstable"), ("success", "clean"), ("success", "unknown"), ("success", "clean")):
+            events = self.check(seen, approved, runs=[run(1, conclusion=conclusion)], mergeable_state=state)[0]
+            told.append("7 looks mergeable" in wp.new_events("7", events, seen))
+        self.assertEqual(told, [True, False, True, False, False])
+        self.assertIn("77 Mx", seen)
 
     def test_approval_rule_is_passed_on(self):
         self.assertEqual(self.check(set())[0], [])
