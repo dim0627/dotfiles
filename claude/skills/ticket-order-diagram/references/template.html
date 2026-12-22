@@ -57,7 +57,7 @@ const pos=Object.fromEntries(Object.entries(N).map(([k,n])=>[k,[colOf(n[0]),rowO
 const stop=(msg,code)=>{document.body.prepend(msg);throw new Error(code)};
 for(const e of E)for(const k of e)if(!N[k])stop(`E の ["${e.join('","')}"] にある ${k} が N に無い`,"missing");
 const taken=new Map();
-for(const [k,p] of Object.entries(pos)){const at=p.join();if(taken.has(at))stop(`${N[taken.get(at)][2]} と ${N[k][2]} が同じ列の同じ行にある。y を 148 ずつ離す`,"overlap");taken.set(at,k)}
+for(const [k,p] of Object.entries(pos)){const at=p.join();if(taken.has(at))stop(`${N[taken.get(at)][2]} と ${N[k][2]} が同じ列の同じ行にある。片方を、その列が空いている行の箱と同じ y にする。空きが無ければ、一番下の行の y に 148 足す`,"overlap");taken.set(at,k)}
 const isDone=n=>n[8]==="done"||n[8]==="app"&&/マージ済み|完了/.test(prs(n).join())&&!/下書き|レビュー中/.test(prs(n).join());
 const fig=document.getElementById("fig"),grid=el("div");grid.id="grid";
 const own=boxes.filter(n=>n[8]!=="app"),api=()=>el("span","api","API");
