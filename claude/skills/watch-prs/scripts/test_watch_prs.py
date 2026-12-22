@@ -2,7 +2,10 @@
 import contextlib
 import importlib.util
 import io
+import json
 import pathlib
+import signal
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -312,6 +315,52 @@ class Main(unittest.TestCase):
     def test_bad_arguments(self):
         for args in (["--typo", "o/r", "7"], ["o/r"], ["r", "7"], ["o/r", "x"], []):
             self.assertEqual(self.main([], *args)[0], 2)
+
+
+class Tab(unittest.TestCase):
+    def mark(self, on, label, env=None):
+        """The rename call, or None."""
+        def rex(*args):
+            return {"whoami": json.dumps({"window_id": "w1"}), "inspect": json.dumps({"label": label}), "rename": ""}[args[args[0] == "window"]]
+        with mock.patch.dict(wp.os.environ, {"REX_BLOCK": "b"} if env is None else env, clear=True), mock.patch.object(wp, "rex", side_effect=rex) as calls:
+            wp.mark_tab(on)
+        self.assertIn(calls.call_count, (0, 2, 3))
+        if calls.call_count:
+            self.assertEqual(calls.call_args_list[1].args, ("window", "inspect", "w1", "--json"))
+        return calls.call_args.args if calls.call_count == 3 else None
+
+    def test_only_the_mark_changes(self):
+        self.assertEqual(self.mark(True, "badge"), ("window", "rename", "w1", "👀 badge"))
+        self.assertEqual(self.mark(False, "👀 badge"), ("window", "rename", "w1", "badge"))
+        self.assertIsNone(self.mark(True, "👀 badge"))
+        self.assertIsNone(self.mark(False, "badge"))
+
+    def test_outside_rex(self):
+        with mock.patch.object(wp, "rex") as rex, mock.patch.dict(wp.os.environ, {}, clear=True):
+            wp.mark_tab(True)
+        rex.assert_not_called()
+
+    def test_a_rex_failure_does_not_stop_the_watch(self):
+        for error in (FileNotFoundError(), subprocess.CalledProcessError(1, "rex"), subprocess.TimeoutExpired("rex", 5)):
+            with mock.patch.dict(wp.os.environ, {"REX_BLOCK": "b"}), mock.patch.object(wp, "rex", side_effect=error):
+                wp.mark_tab(True)
+
+    def marks(self, main):
+        with mock.patch.object(wp, "mark_tab") as mark, mock.patch.object(wp, "main", side_effect=main):
+            old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+            try:
+                result = wp.run()
+            except SystemExit as e:
+                result = f"exit {e.code}"
+            finally:
+                for s, handler in old.items():
+                    signal.signal(s, handler)
+        return result, [c.args[0] for c in mark.call_args_list]
+
+    def test_the_mark_goes_however_the_watch_ends(self):
+        self.assertEqual(self.marks([3]), (3, [True, False]))
+        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGTERM)), ("exit 143", [True, False]))
+        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGHUP)), ("exit 129", [True, False]))
 
 
 class Wait(unittest.TestCase):
