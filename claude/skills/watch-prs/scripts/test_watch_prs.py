@@ -323,7 +323,7 @@ class Tab(unittest.TestCase):
         def rex(*args):
             return {"whoami": json.dumps({"window_id": "w1"}), "inspect": json.dumps({"label": label}), "rename": ""}[args[args[0] == "window"]]
         with mock.patch.dict(wp.os.environ, {"REX_BLOCK": "b"} if env is None else env, clear=True), mock.patch.object(wp, "rex", side_effect=rex) as calls:
-            wp.mark_tab(on)
+            self.assertEqual(wp.mark_tab(on), "w1")
         self.assertIn(calls.call_count, (0, 2, 3))
         if calls.call_count:
             self.assertEqual([c.args for c in calls.call_args_list[:2]], [("whoami", "--json"), ("window", "inspect", "w1", "--json")])
@@ -337,7 +337,7 @@ class Tab(unittest.TestCase):
 
     def test_outside_rex(self):
         with mock.patch.object(wp, "rex") as rex, mock.patch.dict(wp.os.environ, {}, clear=True):
-            wp.mark_tab(True)
+            self.assertIsNone(wp.mark_tab(True))
         rex.assert_not_called()
 
     def test_a_rex_failure_does_not_stop_the_watch(self):
@@ -356,9 +356,10 @@ class Tab(unittest.TestCase):
             self.assertIs(wp.rex("whoami", "--json"), run.return_value.stdout)
         run.assert_called_once_with(["rex", "whoami", "--json"], capture_output=True, text=True, timeout=5, check=True)
 
-    def marks(self, main):
+    def marks(self, main, flush=None):
         order = mock.Mock()
         order.mark.return_value = "w1"
+        order.stdout.flush.side_effect = flush
         with mock.patch.object(wp, "mark_tab", order.mark), mock.patch.object(wp.sys, "stdout", order.stdout), mock.patch.object(wp, "main", side_effect=main):
             old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
             try:
@@ -368,8 +369,12 @@ class Tab(unittest.TestCase):
             finally:
                 for s, handler in old.items():
                     signal.signal(s, handler)
-        self.assertEqual(order.mock_calls, [mock.call.mark(True), mock.call.stdout.flush(), mock.call.mark(False, "w1")])
+                self.assertEqual(order.mock_calls, [mock.call.mark(True), mock.call.stdout.flush(), mock.call.mark(False, "w1")])
         return result
+
+    def test_the_mark_goes_when_the_output_cannot_be_written(self):
+        with self.assertRaises(BrokenPipeError):
+            self.marks([0], flush=BrokenPipeError())
 
     def test_the_mark_goes_however_the_watch_ends(self):
         self.assertEqual(self.marks([3]), 3)

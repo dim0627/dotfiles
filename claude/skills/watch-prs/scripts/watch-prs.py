@@ -298,8 +298,10 @@ def run():
         for s in stops:
             signal.signal(s, signal.SIG_IGN)
         # The events are already saved as told, so they must be out before a kill can come.
-        sys.stdout.flush()
-        mark_tab(False, tab)
+        try:
+            sys.stdout.flush()
+        finally:
+            mark_tab(False, tab)
 
 
 def main():
