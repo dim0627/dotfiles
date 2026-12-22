@@ -40,7 +40,7 @@ CLI・ログ名・フィルタ構文はプラットフォームごとに違う�
 
 ## Sentry
 
-MCP: `mcp__sentry__*`（未認証なら `/mcp` で認証してもらう）
+MCP: Sentry の MCP サーバーのツール（サーバー名はつなぎ方で違うので、下のツール名で探す。未認証なら `/mcp` で認証してもらう）
 
 **1. 組織とプロジェクト** — `find_organizations()` → `find_projects(organizationSlug)`。**リポジトリ名と一致しない前提で探す**（monorepo なら1リポジトリが web / api など複数プロジェクトに跨る）。ビルドプラグイン設定に平文で入っていることが多い:
 
