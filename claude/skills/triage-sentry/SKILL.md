@@ -78,10 +78,9 @@ git remote get-url origin
 手順 1 で解決した各プロジェクトについて実行する。
 
 ```
-search_events(
+search_errors(
   organizationSlug=<org>,
   projectSlug=<project>,
-  dataset='errors',
   fields=['environment', 'count()'],
   sort='-count()',
   period=<引数の期間 / 既定 30d>,
