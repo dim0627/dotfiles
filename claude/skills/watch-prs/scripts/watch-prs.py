@@ -24,6 +24,8 @@ cleared and came back is printed again. --fresh forgets
 what was printed: a session that was closed before it handled an event sees it again.
 --no-approval is for a repository that merges without an approval.
 
+In a Rex terminal the tab's name starts with TAB_MARK while the watch runs.
+
 Exit status: 0 = events printed, 2 = bad arguments, 3 = GitHub could not be read
 (at once for a login or address problem, else after RETRY_SECONDS ran out),
 4 = the session that started it is gone.
@@ -33,6 +35,7 @@ import importlib.util
 import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import time
@@ -42,6 +45,7 @@ RETRY_SECONDS = (60, 5 * 60, 30 * 60)
 MERGEABLE_READS = 4
 MERGEABLE_WAIT_SECONDS = 5
 NAP_SECONDS = 60
+TAB_MARK = "👀 "
 FAILED_RUN = {"failure", "timed_out", "startup_failure", "action_required"}
 FAILED_STATUS = {"failure", "error"}
 HOPELESS = ("HTTP 401", "HTTP 404", "gh auth login")
@@ -261,6 +265,38 @@ def wait(seconds, owner_pid):
     return True
 
 
+def rex(*args):
+    return subprocess.run(["rex", *args], capture_output=True, text=True, timeout=5, check=True).stdout
+
+
+def mark_tab(on):
+    """Only the mark is added or removed, so a name the user changes meanwhile is kept. The
+    watch must work without Rex, so a failure here is ignored."""
+    if not os.environ.get("REX_BLOCK"):
+        return
+    try:
+        tab = json.loads(rex("whoami", "--json"))["window_id"]
+        label = json.loads(rex("window", "inspect", tab, "--json"))["label"]
+        wanted = (TAB_MARK if on else "") + label.removeprefix(TAB_MARK)
+        if wanted != label:
+            rex("window", "rename", tab, wanted)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        pass
+
+
+def run():
+    stops = (signal.SIGTERM, signal.SIGHUP)
+    for s in stops:
+        signal.signal(s, lambda number, _: sys.exit(128 + number))
+    try:
+        mark_tab(True)
+        return main()
+    finally:
+        for s in stops:
+            signal.signal(s, signal.SIG_IGN)
+        mark_tab(False)
+
+
 def main():
     args = sys.argv[1:]
     flags = {a for a in args if a.startswith("--")}
@@ -303,4 +339,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())
