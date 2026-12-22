@@ -167,6 +167,13 @@
   - Approve は要らない（レビューできる人がいない）。Changes requested が残っていればマージしない
   - 例外: マージで本番へのデプロイかリリース（パッケージの公開など）が走るリポジトリ（base のブランチへの push で動くデプロイのワークフローや、Vercel などの連携がある）は、マージの直前に聞く。GO の後は、そのデプロイの終わりまで見る
     - マージの判定の前に `.github/workflows` と、リポジトリの連携（`gh api repos/<owner>/<repo>/deployments --jq '.[0].environment'` で直近のデプロイ先）を読んで確かめる
+- 自分の PR がマージされたら（人がマージしたものも）、その PR の作業に使った worktree と手元のブランチを、聞かずに消す。消したものは報告に1行書く
+  - 例外: リポジトリ本体のフォルダでそのブランチを開いていたら、フォルダもブランチもそのまま残し、報告に書く
+  - 消す前に、本体のフォルダに `cd` してから次の3つを確かめる。1つでも外れたら、worktree もブランチも残し、理由を報告に書く（消してよいかは聞かない）
+    - 手元のコミットが全部 PR に入っている: `git fetch origin pull/<番号>/head` の後、`git merge-base --is-ancestor <ブランチ> FETCH_HEAD` の終了コードが 0
+    - 作り直せないファイルが無い: worktree の `git status --short --ignored` に出るのが、依存とビルドの生成物（`node_modules`・`dist` など）か、本体のフォルダの同じパスと中身が同じファイル（コピーした `.env.local` など。`cmp` で比べる）だけ
+    - ほかのプロセスが中で動いていない: `lsof -a -d cwd` の出力に worktree のパスが無い
+  - 消すコマンドは `git worktree remove <パス>` → `git branch -D <ブランチ>`（squash マージの後は、`-d` だと未マージと判定されて断られる）
 - 大きめのPR（目安: 数百行・10ファイル超）なら `/guide-pr` → `/annotate-pr` の順で確認せずに流す。タイミングはレビュー指摘への対応を push した後（後の push でガイドの SHA が古くなり、コメントの行がずれて outdated になる）
 
 ## コーディング原則
