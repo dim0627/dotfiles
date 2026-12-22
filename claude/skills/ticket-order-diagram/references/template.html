@@ -1,65 +1,111 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1+Code:wght@400;700&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#fff;color:#111;font-family:"Noto Sans JP",sans-serif}
-#fig{display:inline-block;padding:24px}
-svg text{font-family:"Noto Sans JP",sans-serif}
+:root{--bg:#f3f8ef;--box:#fbfdf9;--ink:#26322a;--sub:#55634f;--line:#6b7f73;--dash:#8b9a84;--blue:#2a5aa0}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:13px/18px "M PLUS 1 Code",monospace;overflow-wrap:anywhere;word-break:auto-phrase}
+#fig{width:max-content;padding:28px 32px 32px;background:var(--bg)}
+header{display:flex;justify-content:space-between;gap:24px;align-items:baseline;margin-bottom:20px;color:var(--sub)}
+header b{flex:none;font-size:17px;color:var(--ink)}
+.note{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 18px}
+#grid{position:relative;display:grid;grid-auto-columns:204px;gap:16px 40px}
+#grid>svg{position:absolute;left:0;top:0;overflow:visible}
+h2{grid-row:1;margin:0;font-size:14px;line-height:20px;white-space:nowrap}
+.box{min-height:132px;border:1.5px solid var(--dash);border-radius:10px;background:var(--box);overflow:hidden;display:flex;flex-direction:column;position:relative}
+.top{height:28px;flex:none;padding:0 11px;display:flex;align-items:center;justify-content:space-between;background:var(--tint)}
+.top b{color:var(--c);margin-right:7px}.top .id{color:var(--sub);margin-left:auto}
+.mid{padding:7px 11px 8px;flex:1}
+.mid strong,.mid p{text-wrap:balance}
+.mid strong{display:block;font-size:16px;line-height:21px}
+.mid p{margin:1px 0 0;color:var(--sub)}
+.end{padding:0 11px 7px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+.pr{color:var(--blue);word-break:keep-all}.end span:last-child{flex:none}
+.api{padding:0 7px;border-radius:9px;background:var(--blue);color:#fff;font-size:12px;font-weight:700}
+.done{--c:var(--sub);--tint:#e6ece2;border-color:#a9b8a6}.done strong,.app strong{color:var(--sub)}
+.review{--c:#7d5200;--tint:#fbecca;border-color:#c8922e}
+.make{--c:#1f6b35;--tint:#ddf0e1;border-color:#6aa67b}
+.todo{--c:var(--sub)}
+.app{--c:var(--sub);border-style:dashed;background:none}
 </style></head><body>
-<div id="fig"><svg id="s"></svg></div>
+<div id="fig"></div>
 <script>
 {
 // ===== データ（ここだけ直す） =====
 const UPDATED="2026-01-01";
-const SIZE=[1272,560];      // SVG の幅・高さ。箱を足して下にはみ出したら高さを上げる
-const SPLIT=955;            // 左右を分ける縦線の x。右の列を使わないなら null にし、HEAD の2つ目も消す（使うときは両方戻す）
-const HEAD=[[20,"順番があるもの（左が出てから右に着手）"],[980,"他を待たずに進められるもの"]];
-const LEGEND=[980,300];     // 凡例の左上
-// [x, y, ID, 題, 説明1, 説明2, PR の行, 担当, 種類] 種類: done / review / todo / app
-// PR の行は文字列か、1行に収まらないときは行ごとの配列。配列の行の数だけ箱が縦に伸びる
+const SPLIT=700;            // これより x が大きい箱は「他を待たずに進められるもの」の列。その列を使わないなら null
+// [x, y, ID, 題, 説明1, 説明2, PR の行, 担当, 種類] 種類: done / review / make / todo / app
+// x と y は、どの列・どの行に置くかだけを決める。箱の大きさと間隔、図の幅と高さは描画が計算する
 const N={
- A:[20,40,"ABC-101","列を足す","設定の列を足す","","#101 マージ済み","Sato","done"],
- B:[340,40,"ABC-102","設定の API","設定を読み書きする","","#102 レビュー中","Sato","review"],
- C:[660,40,"ABC-103","設定の画面","アプリで設定を出す","","","アプリ","app"],
- D:[980,40,"ABC-104","一覧の並び","他を待たない改善","","","未定","todo"]
+ A:[0,0,"ABC-101","列を足す","設定の列を足す","","#101 マージ済み","Sato","done"],
+ B:[244,0,"ABC-102","設定の API","設定を読み書きする","","#102 レビュー中","Sato","review"],
+ C:[488,0,"ABC-103","設定の画面","アプリで設定を出す","","","アプリ","app"],
+ D:[244,148,"ABC-104","設定の移行","古い設定を写す","","#104 下書き","Sato","make"],
+ F:[732,0,"ABC-105","一覧の並び","他を待たない改善","","","未定","todo"]
 };
-const E=[["A","B"],["B","C"]];
+const E=[["A","B"],["B","C"],["A","D"]];
 const OAS=new Set(["ABC-102"]);
 // ===== 描画 =====
-const RED="#e4002b",MUTE="#666";
-const ST={done:["#e7f6ec","#15803d","Done"],review:["#fff4d6","#b45309","In Review"],todo:["#fff","#111","Todo"]};
-const W=270,H=104;
-const prL=pr=>Array.isArray(pr)?pr:pr?[pr]:[];
-// 他チームの箱は、説明2と PR の行が無ければ低くする
-const hOf=n=>n[8]==="app"&&!n[5]&&!n[6]?72:H+17*Math.max(prL(n[6]).length-1,0);
-const s=document.getElementById('s');
-s.setAttribute("width",SIZE[0]);s.setAttribute("height",SIZE[1]);s.setAttribute("viewBox",`0 0 ${SIZE[0]} ${SIZE[1]}`);
-let o='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#111"/></marker></defs>';
-HEAD.forEach(([x,t])=>{o+=`<text x="${x}" y="14" font-size="15" font-weight="700">${t}</text>`;});
-const dateX=(SPLIT??SIZE[0])-15;
-o+=`<text x="${dateX}" y="14" font-size="13" font-weight="700" fill="${MUTE}" text-anchor="end">最終更新 ${UPDATED}</text>`;
-if(SPLIT!==null)o+=`<line x1="${SPLIT}" y1="0" x2="${SPLIT}" y2="${SIZE[1]-5}" stroke="#ccc"/>`;
-E.forEach(([a,b])=>{const p=N[a],q=N[b];const x1=p[0]+W,y1=p[1]+hOf(p)/2,x2=q[0]-4,y2=q[1]+hOf(q)/2;o+=`<path d="M${x1} ${y1} C${x1+28} ${y1} ${x2-28} ${y2} ${x2} ${y2}" fill="none" stroke="#111" stroke-width="1.8" marker-end="url(#ah)"/>`;});
-Object.values(N).forEach(n=>{
- const [x,y,id,t,d1,d2,pr,who,k]=n;
- const app=k==="app",h=hOf(n),st=ST[k];
- const fill=st?st[0]:"#fff",stroke=app?MUTE:st[1];
- o+=`<rect x="${x}" y="${y}" width="${W}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${app?1.2:2}" ${app?'stroke-dasharray="5 4"':''}/>`;
- o+=`<text x="${x+12}" y="${y+19}" font-size="12" font-weight="700" fill="${app?MUTE:'#111'}">${id}${st?`<tspan fill="${st[1]}">  ${st[2]}</tspan>`:''}</text>`;
- o+=`<text x="${x+W-12}" y="${y+19}" font-size="11.5" font-weight="700" text-anchor="end" fill="${app?MUTE:'#111'}">${who}</text>`;
- o+=`<text x="${x+12}" y="${y+39}" font-size="14" font-weight="700" fill="${app?MUTE:'#111'}">${t}</text>`;
- o+=`<text x="${x+12}" y="${y+58}" font-size="11.5" fill="${app?MUTE:'#333'}">${d1}</text>`;
- if(d2)o+=`<text x="${x+12}" y="${y+75}" font-size="11.5" fill="#333">${d2}</text>`;
- prL(pr).forEach((l,i)=>{o+=`<text x="${x+12}" y="${y+94+17*i}" font-size="11.5" font-weight="700" fill="#1d4ed8">${l}</text>`;});
- if(OAS.has(id))o+=`<rect x="${x+W-62}" y="${y+27}" width="52" height="18" rx="9" fill="#1d4ed8"/><text x="${x+W-36}" y="${y+40}" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">OAS</text>`;
-});
-o+=`<g transform="translate(${LEGEND[0]},${LEGEND[1]})">
-<rect width="18" height="12" fill="${ST.done[0]}" stroke="${ST.done[1]}" stroke-width="2"/><text x="26" y="11" font-size="12">Done</text>
-<rect y="22" width="18" height="12" fill="${ST.review[0]}" stroke="${ST.review[1]}" stroke-width="2"/><text x="26" y="33" font-size="12">In Review（PR を出している）</text>
-<rect y="44" width="18" height="12" fill="#fff" stroke="#111" stroke-width="2"/><text x="26" y="55" font-size="12">Todo</text>
-<rect y="66" width="18" height="12" fill="#fff" stroke="${MUTE}" stroke-dasharray="5 4"/><text x="26" y="77" font-size="12">他チームのチケット（参考）</text>
-${OAS.size?`<rect y="88" width="34" height="16" rx="8" fill="#1d4ed8"/><text x="17" y="100" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">OAS</text><text x="42" y="100" font-size="12">API の形が変わる</text>`:''}
-<text y="128" font-size="12" fill="${MUTE}">箱の右上は担当。青字は PR（${UPDATED} 時点）</text></g>`;
-s.innerHTML=o;
+const LABEL={done:"済み",review:"レビュー中",make:"作成中",todo:"未着手",app:"他チーム"};
+const GX=40,GY=16;
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(Boolean));return e};
+const prs=n=>[n[6]].flat().flatMap(l=>l.split(/(?<=、)/)).filter(Boolean);
+// 列は x が、行は y が近い箱どうしでまとめる。古い図は、同じ行の箱の y が数十 px ずれていることがある
+const near=(vals,gap)=>{const heads=[];for(const v of [...vals].sort((a,b)=>a-b))if(!heads.length||v-heads.at(-1)>=gap)heads.push(v);return v=>heads.findLastIndex(h=>h<=v)};
+const boxes=Object.values(N),colOf=near(boxes.map(n=>n[0]),100),rowOf=near(boxes.map(n=>n[1]),70);
+const pos=Object.fromEntries(Object.entries(N).map(([k,n])=>[k,[colOf(n[0]),rowOf(n[1])]]));
+const taken=new Map();
+for(const [k,p] of Object.entries(pos)){const at=p.join();if(taken.has(at))throw document.body.prepend(`${N[taken.get(at)][2]} と ${N[k][2]} が同じ列の同じ行にある。y を 148 ずつ離す`),new Error("overlap");taken.set(at,k)}
+const isDone=n=>n[8]==="done"||n[8]==="app"&&/マージ済み|完了/.test(prs(n).join())&&!/下書き|レビュー中/.test(prs(n).join());
+const fig=document.getElementById("fig"),grid=el("div");grid.id="grid";
+const own=boxes.filter(n=>n[8]!=="app"),api=()=>el("span","api","API");
+fig.append(el("header","",el("b","",`${own.filter(n=>n[8]==="done").length}/${own.length} 済み`),el("div","note",
+ E.some(([a])=>!isDone(N[a]))&&el("span","","点線は、前がまだ終わっていない"),
+ OAS.size&&el("span","",api()," は API の形が変わる"),
+ el("span","",`${UPDATED} 時点`))),grid);
+const side=SPLIT===null?-1:Math.min(...boxes.filter(n=>n[0]>SPLIT).map(n=>colOf(n[0]))),head=side>0&&side<Infinity?1:0;
+if(head)[["順番があるもの",0],["他を待たずに進められるもの",side]].forEach(([t,c])=>{const h=el("h2","",t);h.style.gridColumn=c+1;grid.append(h)});
+const dom={};
+for(const [k,n] of Object.entries(N)){
+ const [,,id,title,d1,d2,,who,kind]=n,pr=el("span","pr");
+ prs(n).forEach(l=>pr.append(el("div","",l)));
+ dom[k]=el("div","box "+kind,el("div","top",el("b","",LABEL[kind]),OAS.has(id)&&api(),el("span","id",id)),
+  el("div","mid",el("strong","",title),d1&&el("p","",d1),d2&&el("p","",d2)),el("div","end",pr,el("span","",who)));
+ dom[k].style.gridArea=`${pos[k][1]+1+head}/${pos[k][0]+1}`;
+ grid.append(dom[k]);
+}
+const draw=()=>{
+ const box=k=>{const d=dom[k];return{l:d.offsetLeft,r:d.offsetLeft+d.offsetWidth,t:d.offsetTop,y:d.offsetTop+d.offsetHeight/2}};
+ const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v);
+ const free=(row,from,to)=>{for(let c=from+1;c<to;c++)if(taken.has([c,row].join()))return false;return true};
+ const bend=(pts,r=9)=>pts.reduce((d,[x,y],i)=>{
+  if(!i)return`M${x} ${y}`;if(i===pts.length-1)return d+`L${x} ${y}`;
+  const [a,b]=pts[i-1],[c,e]=pts[i+1],q=Math.min(r,Math.hypot(x-a,y-b)/2,Math.hypot(c-x,e-y)/2),s=Math.sign;
+  return d+`L${x-s(x-a)*q} ${y-s(y-b)*q}Q${x} ${y} ${x+s(c-x)*q} ${y+s(e-y)*q}`},"");
+ // 縦の線は、出どころの箱ごとに少しずらす。重なると、どの箱から来た線か読めない
+ const lanes={},lane=(gap,k)=>{const l=lanes[gap]??=[];if(!l.includes(k))l.push(k);return l.indexOf(k)};
+ const wires=E.map(([a,b])=>{
+  const [ca,ra]=pos[a],[cb,rb]=pos[b],A=box(a),B=box(b);
+  if(cb<=ca)throw document.body.prepend(`${N[b][2]} は ${N[a][2]} を待つので、右の列に置く`),new Error("order");
+  const v=(gap,k)=>{const i=lane(gap,k);return()=>gap*(204+GX)-GX/2-3+(i-(lanes[gap].length-1)/2)*7};
+  if(ra===rb&&free(ra,ca,cb))return{a,pts:()=>[[A.r,A.y],[B.l,B.y]]};
+  if(free(ra,ca,cb)){const x=v(cb,a);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),B.y],[B.l,B.y]]}}
+  if(free(rb,ca,cb)){const x=v(ca+1,a);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),B.y],[B.l,B.y]]}}
+  const x=v(ca+1,a),z=v(cb,a),y=B.t-GY/2;return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),y],[z(),y],[z(),B.y],[B.l,B.y]]};
+ });
+ const NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg");
+ svg.setAttribute("width",grid.offsetWidth);svg.setAttribute("height",grid.offsetHeight);
+ const add=(d,o)=>{const p=document.createElementNS(NS,"path");p.setAttribute("d",d);for(const k in o)p.setAttribute(k,o[k]);svg.append(p)};
+ wires.sort((p,q)=>isDone(N[q.a])-isDone(N[p.a])).forEach(({a,pts})=>{
+  const p=pts(),[x,y]=p.at(-1),ok=isDone(N[a]),c=css(ok?"--line":"--dash");
+  add(bend(p),{fill:"none",stroke:c,"stroke-width":2.5,...(ok?{}:{"stroke-dasharray":"5 5"})});
+  add(`M${x-9} ${y-5}L${x-1} ${y}L${x-9} ${y+5}Z`,{fill:c});
+ });
+ if(head){const x=side*(204+GX)-GX/2;add(`M${x} 0V${grid.offsetHeight}`,{stroke:"#cfdac8","stroke-width":1.5})}
+ grid.prepend(svg);
+};
+// 折り返しで箱の高さが決まるので、フォントを読み終えてから線を引く
+const words=document.body.innerText;
+Promise.all([400,700].map(w=>document.fonts.load(`${w} 13px "M PLUS 1 Code"`,words))).catch(()=>{}).then(()=>{draw();document.body.dataset.ready=1});
 }
 </script></body></html>
