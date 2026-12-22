@@ -2,7 +2,7 @@
 name: tidy-doc
 description: 長文ドキュメント（GitHub Issue / Linear / Notion / リポジトリ内Markdown）の陳腐化を棚卸しし、整理案を出す。「ドキュメント整理して」「このissue古くなってない？」で起動。
 user-invocable: true
-allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Bash(gh api repos*), Read, Edit, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
+allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Bash(gh api repos*), Read, Edit, Grep, Glob
 ---
 
 局所追記が積み重なった長文ドキュメントに残る**陳腐化**を棚卸しする。直すのは内容の整合だけで、見出しレベルや絵文字などの体裁は対象外。

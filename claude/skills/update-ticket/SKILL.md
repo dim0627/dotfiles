@@ -2,7 +2,7 @@
 name: update-ticket
 description: チケット（GitHub Issue / Linear / Notion）を、コードベースの現状に合わせて最新状態に更新する
 user-invocable: true
-allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh issue close*), Bash(gh api repos*), Bash(git fetch*), Bash(git remote set-head*), Bash(git symbolic-ref*), Bash(git show*), Bash(git grep*), Bash(git log*), Read, Write, Grep, Glob, mcp__claude_ai_Notion__*, mcp__claude_ai_Linear__*
+allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(gh issue edit*), Bash(gh issue close*), Bash(gh api repos*), Bash(git fetch*), Bash(git remote set-head*), Bash(git symbolic-ref*), Bash(git show*), Bash(git grep*), Bash(git log*), Read, Write, Grep, Glob
 ---
 
 コードベースの進捗をもとに、指定された GitHub Issue / Linear / Notion のチケットを最新状態に同期する。
