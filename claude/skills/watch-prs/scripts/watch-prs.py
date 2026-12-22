@@ -19,7 +19,8 @@ Prints one line per new event, "<PR> <what>":
 then "REMAINING <numbers>", the PRs still open, or "ALL_CLOSED".
 
 An event is printed once per session (the seen file is keyed by the session id), so
-feedback left waiting for the user does not wake the session again. --fresh forgets
+feedback left waiting for the user does not wake the session again. A CI failure that
+cleared and came back is printed again. --fresh forgets
 what was printed: a session that was closed before it handled an event sees it again.
 --no-approval is for a repository that merges without an approval.
 
@@ -205,7 +206,7 @@ def check_pr(repo, number, seen, need_approval):
         seen.discard(f"{number} {conflict}")
     # Some CI apps update one check run in place, so a failure that is gone can come back with its id.
     failing = {f"{number} {key}" for key, _ in ci_events(runs, statuses)}
-    seen -= {s for s in seen if s.startswith((f"{number} F", f"{number} S"))} - failing
+    seen -= {s for s in seen if s.startswith(f"{number} F")} - failing
     told = {s for s in seen if s.startswith(f"{number} M")}
     if looks_mergeable(pull, latest, runs, statuses, need_approval):
         # Told again when a comment comes or is answered, and when more of CI has finished.
