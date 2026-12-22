@@ -81,7 +81,7 @@ open out/
 **`google/gemini-2.5-flash-image` をデフォルトにする。基本これで進める**（安い・速い。10枚で数十円レベル）。
 
 - **デフォルトからモデルを変える前は、必ずユーザーに確認する**（コストと挙動が変わるため）。
-- 議論・目視評価の中で「これはモデル起因の品質問題だ」と判断したときに、上位モデルへ上げる/変える候補: `google/gemini-3-pro-image`（高品質）/ `google/imagen-4.0-{fast,generate,ultra}-001` / `openai/gpt-image-{1,2,1.5}` / `xai/grok-imagine-image`。
+- 議論・目視評価の中で「これはモデル起因の品質問題だ」と判断したときに、上位モデルへ上げる/変える候補: `google/gemini-3-pro-image`（高品質）/ `openai/gpt-image-{1,2,1.5}` / `xai/grok-imagine-image`。
 - 対応モデル一覧は https://vercel.com/ai-gateway/models?type=image （Image Gen フィルタ）で確認。
 
 ## 実装メモ（スクリプトの中身を触るとき）

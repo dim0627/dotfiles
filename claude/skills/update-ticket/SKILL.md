@@ -20,7 +20,7 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(
 | バックエンド | 判別パターン | 取得コマンド |
 | --- | --- | --- |
 | GitHub | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <番号> -R <owner>/<repo> --json number,title,body,labels,state,url` + `gh issue view <番号> -R <owner>/<repo> --comments` |
-| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__get_issue` + `mcp__claude_ai_Linear__list_comments` + 子を `mcp__claude_ai_Linear__list_issues(parentId: <ID>)` で最後のページまで（`get_issue` には子が出ない） |
+| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`status`・`team`・`description`・`comments`（`body`・`author`・`replies`）・`subIssues`（`title`・`status`）・`pullRequests`・`attachments` を選ぶ（選んだものしか返らない）。一覧には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments(include_resolved: true)`（決定は解決済みの議論に残りやすい） |
 | 判別不能 | — | ユーザーに確認 |
 
@@ -50,7 +50,7 @@ gh pr list -R <担当のコードの owner/repo> --state all --limit 100 --searc
 
 PR を完了の根拠にするなら、`state` が `MERGED` のものに限る。`CLOSED` はマージされずに閉じたもの。
 
-Linear は、チケット自身と子の `get_issue` の attachments にある PR も読む。Canceled・Duplicate の子と担当範囲の外の子は読まず、担当範囲の外の子は手順3の「担当外なので未確認」に入れる。孫は引かない。
+Linear は、チケット自身と子の `pullRequests` と `attachments`（`RetrieveEntities` で選ぶ。1回に10件まで）にある PR も読む。Canceled・Duplicate の子と担当範囲の外の子は読まず、担当範囲の外の子は手順3の「担当外なので未確認」に入れる。孫は引かない。
 
 GitHub Issueがバックエンドの場合は、Issue本文や `closedByPullRequestsReferences` から関連PRを辿るのが簡単:
 
@@ -121,7 +121,7 @@ Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket
 | バックエンド | 書き戻しコマンド | 補足 |
 | --- | --- | --- |
 | GitHub | `gh issue edit <番号 or URL> --body-file <一時ファイル>` | 他リポジトリは URL 直指定か `--repo owner/repo` を併用。改行・コードブロックを含むため `--body` 直渡しは避け、一時ファイル経由が安全 |
-| Linear | `mcp__claude_ai_Linear__save_issue` | チケットIDを指定し、`patch` で変更箇所だけ更新する（`description` の全置換はしない。罠は CLAUDE.md の「外部ドキュメント記法」） |
+| Linear | `mcp__claude_ai_Linear__UpdateIssue` | チケットの UUID（`RetrieveEntities` の `id`）を指定し、`description` に `[{"type": "patch", "value": "<v4a 形式の差分>"}]` を渡して変更箇所だけ更新する（全置換はしない。罠は CLAUDE.md の「外部ドキュメント記法」） |
 | Notion | `mcp__claude_ai_Notion__notion-update-page` | ページIDを指定して本文を更新 |
 
 更新時の注意:
@@ -132,5 +132,5 @@ Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket
 - フラットな構造を保つ
 - チケットを閉じる・Done・Canceled にするのは、ユーザーに聞いてから行う。閉じると一覧から消えるのに、コードからは残りの作業が無いと言い切れないため
   - 聞くのは、担当範囲の項目が全部実装済みのとき（「変更あり」でも、今の形で実装済みなら入る）。1回だけ聞き、担当外で未確認の項目があれば添える。聞くのは、本文を書き戻した後。書き戻すものが無ければ更新案を出した後、Notion で書き戻しを断られたらその返事の後に聞く。答えが無ければ開けたまま終える
-  - GitHub は `gh issue close <URL>`（番号だけだと、別リポジトリの Issue のときに今のリポジトリの同じ番号を閉じる）、Linear は `save_issue` の `state` に、そのチームの完了の状態名（`mcp__claude_ai_Linear__list_issue_statuses` で引く）を渡す。Notion は状態のプロパティを、`notion-fetch` で見た選択肢の名前で `notion-update-page` に渡す
+  - GitHub は `gh issue close <URL>`（番号だけだと、別リポジトリの Issue のときに今のリポジトリの同じ番号を閉じる）、Linear は `UpdateIssue` の `state` に、そのチームの完了の状態名（`RetrieveEntities` で Team の `issueStates` を選んで引く）を `{"name": "<状態名>"}` で渡す。Notion は状態のプロパティを、`notion-fetch` で見た選択肢の名前で `notion-update-page` に渡す
 - 更新案に「🖼 図」の節があれば、本文を書き戻した後に `ticket-order-diagram` スキルを呼んで図を差し替える
