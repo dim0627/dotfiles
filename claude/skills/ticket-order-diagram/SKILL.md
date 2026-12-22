@@ -19,22 +19,22 @@ user-invocable: true
 create-pr と pr-to-merge は、PR の URL を渡して呼ぶ。この道では、ユーザーに何も聞かずに最後まで進める。直せないと分かった時点で、何もしないか1行返して終える（呼び出し元はその先を続ける）。
 
 a. shu・Linear MCP・`agent-browser` のどれかが無い環境なら、何もせずに終える
-b. チケットの ID を取る。PR のタイトルにある `<英字>-<数字>:` の形（例: `PGR-123:`。ID の直後にコロン）、無ければブランチ名の先頭の `<英字>-<数字>` の形（例: `pgr-123`）を、大文字にして使う。どちらにも無いか、`get_issue` で見つからなければ、何もせずに終える
-c. そのチケットの `get_issue` の `parentId` をたどり、2段上まで親の本文を読む。本文に `*-order-v<N>.png` の画像がある最初の親を、この回の親にする
+b. チケットの ID を取る。PR のタイトルにある `<英字>-<数字>:` の形（例: `PGR-123:`。ID の直後にコロン）、無ければブランチ名の先頭の `<英字>-<数字>` の形（例: `pgr-123`）を、大文字にして使う。どちらにも無いか、`RetrieveEntities` で見つからなければ、何もせずに終える
+c. そのチケットの `parentIssue`（`RetrieveEntities` で選ぶ）をたどり、2段上まで親の本文を読む。本文に `*-order-v<N>.png` の画像がある最初の親を、この回の親にする
 d. 2段上までに図が無ければ、何もせずに終える。図を新しく作るのは、ユーザーが親を名指しして頼んだときだけ
 e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML があるかを見る。無ければ、図は直さずに、そう1行返して終える
 
-呼び出し元の PR は、Linear の attachments にまだ出ていなくても（作った直後は連携が遅れる）、b のチケットの PR として図に載せる。
+呼び出し元の PR は、Linear の `pullRequests` にまだ出ていなくても（作った直後は連携が遅れる）、b のチケットの PR として図に載せる。
 
 `<name>` は図の名前。本文の今の図のファイル名 `<name>-order-v<N>.png` から取る（例: `collab-server`）。本文に図が無い初回は、親チケットの題から短い英語の kebab-case で決める。`<name>` は Linear に上げる画像の名前にだけ使う。手元と shu の HTML・PNG は、前回のファイル名をそのまま使う（初回は `<name>-order.html`）。
 
 ## 1. 今の状態を集める
 
-- 親の本文を `get_issue(<親>)` で読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。shu が無い環境なら、図の元の HTML の置き場所をここでユーザーに聞く（手順6で使う）
-- 親の子を `list_issues(parentId: <親>)` で引く。孫は子ごとにもう一度引く（`get_issue` には子が出ない）
-- 子と孫ごとに `get_issue(<ID>, includeRelations: true)` で本文・attachments・blocks / blockedBy を読む
-- 親の本文に参考で出てくる他チームのチケットも、同じ `get_issue(<ID>, includeRelations: true)` で attachments（PR）と blocks / blockedBy を読む
-- PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの attachments にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
+- 親の本文を `RetrieveEntities` で `description` を選んで読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。shu が無い環境なら、図の元の HTML の置き場所をここでユーザーに聞く（手順6で使う）
+- 親の子を `RetrieveEntities` で `subIssues` を選んで引く。孫は子ごとにもう一度引く。この手順の一覧（`subIssues`・`relations`・`pullRequests`・`attachments`）は、どれも `offset` と `limit` を付け、`page.hasMore` が false になるまで読む
+- 子と孫ごとに `RetrieveEntities` で `title`・`status`・`assignee`・`description`・`pullRequests`・`attachments`・`relations` を選んで読む（1回に10件まで）。待つ関係は `relations` のうち `relationType` が `blocks` のもので、`direction` が `outbound` ならそのチケットが相手を待たせ、`inbound` なら相手を待っている
+- 親の本文に参考で出てくる他チームのチケットも、同じ形で `title`・`status`・`team`・`pullRequests`・`attachments`・`relations` を読む
+- PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの `pullRequests` と `attachments` にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
 - API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[] | .status + " " + .filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。触れていれば、そのファイルが出たページを同じ URL で引き直し、`--jq '.[] | select(.filename == "<ファイル>") | .patch'` で差分を読む。`patch` が `null`（差分が大きいと返らない）なら、PR が分かれた地点の SHA を `gh api repos/<owner>/<repo>/compare/<base.sha>...<head.sha> --jq .merge_base_commit.sha` で取り（`base.sha`・`head.sha` は `gh api repos/<owner>/<repo>/pulls/<番号> --jq '.base.sha, .head.sha'`）、その SHA と `head.sha` で `gh api -H 'Accept: application/vnd.github.raw' "repos/<owner>/<repo>/contents/<ファイル>?ref=<SHA>"` を引いて `diff` で比べる。`base.sha` で比べると、PR の後に base に入った別の変更まで混ざる。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルでリクエスト・レスポンスの項目か入口を変えていれば、手順3の `OAS` に入れる。OAS のファイルの説明文・例だけの変更は数えない
   - 下の決まりで孫の箱に置き換えた子は、孫ごとに本文と PR で決める。子の本文にだけ API の形を変えると書いてあり、どの孫にも当たらなければ、その子の孫の全部を `OAS` に入れる。印が消えると、API の変更を見落とすため
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す（下の決まりで孫の箱に置き換えた子は足さない）
@@ -76,7 +76,7 @@ HTML の `<script>` の先頭にあるデータを直す。
   - 種類は手順1で決めたもの
   - 担当は、Linear の表示名が姓と名の2語なら姓だけを書き（例: `Daisuke Tsuji` → `Tsuji`、`辻 大介` → `辻`。チームが読む図なので名で呼ばない）、1語ならそのまま書く（例: `Akinen`）。担当が決まっていなければ `未定`。`app` の箱は、担当者の名前でなく、そのチケットの Linear のチーム名を入れる
   - 座標は手で置く。待つ側を、待たれる側より右の列に置く。誰も待たず誰にも待たれない箱は「他を待たずに進められるもの」の列に置く
-- `E`: 矢印。`["待たれる箱のキー", "待つ箱のキー"]`。待つ関係は、Linear の blocks / blockedBy と、本文の「〜の後」の記述から取る。待たれる側が Done になっても矢印は残す（出した順番の記録になる）
+- `E`: 矢印。`["待たれる箱のキー", "待つ箱のキー"]`。待つ関係は、Linear の `relations`（読み方は手順1）と、本文の「〜の後」の記述から取る。待たれる側が Done になっても矢印は残す（出した順番の記録になる）
 - `OAS`: 手順1で API の形が変わると分かったチケットの ID。青い印が付く。無ければ空の `Set`
 - `HEAD`・`SIZE`・`SPLIT`・`LEGEND`: 見出しと図の大きさ。箱を足して凡例や下端にかかったら動かす
   - 右の列（他を待たずに進められるもの）に置く箱が無ければ、`SPLIT` を null にし、`HEAD` の2つ目の見出しも消す
@@ -100,16 +100,16 @@ agent-browser close
 
 ## 5. Linear に上げて本文を差し替える
 
-1. PNG の大きさを撮った後に `wc -c < <png>` で測る。撮り直したら測り直す（`prepare_file_upload` に渡すサイズが1バイトでも違うと、アップロードは 400 `EntityTooLarge` で落ちる）
-2. Linear MCP の `prepare_file_upload` を呼ぶ。ファイル名は `<name>-order-v<N>.png`。`N` は本文の今の図の番号に1を足したもの（初回は1）。update-ticket はこの名前で図を見つける
+1. PNG の大きさを撮った後に `wc -c < <png>` で測る。撮り直したら測り直す（`PrepareFileUpload` に渡すサイズが1バイトでも違うと、アップロードは 400 `EntityTooLarge` で落ちる）
+2. Linear MCP の `PrepareFileUpload` を呼ぶ（`contentType` は `image/png`）。ファイル名は `<name>-order-v<N>.png`。`N` は本文の今の図の番号に1を足したもの（初回は1）。update-ticket はこの名前で図を見つける
 3. すぐに `curl -sS -o /dev/null -w "%{http_code}\n" -X PUT --data-binary @<png>` に、返ってきた headers を全部そのまま `-H` で付けて送る。署名付きの URL は60秒で切れる。`ax` はバイナリを送れない
-4. 200 が返ったら、`save_issue` の `patch` 1回で本文を直す
-   - 画像の差し替えは `replace_range`。`from` は今の図のタグの書き出し `<linear-image>{"type":"image","attrs":{"src":"https://uploads.linear.app/…` を、src の `?` の手前まで（ほかの画像と区別するため）。`to` は画像の次の段落の書き出し。`new_string` は返ってきた markdown と空行
-   - 初回は、本文の先頭に `# 子チケットの順番（<UPDATED>時点）` の節を作り、図と、子ごとの箇条（担当・状態・何の後に着手できるか）を置く。本文が引用（テンプレートの注意書き）で始まるなら、引用の後の最初の見出しの前に `insert_before` で置き、そうでなければ `prepend` で置く
+4. 200 が返ったら、`UpdateIssue` に親の UUID を指定し、`description` に `[{"type": "patch", "value": "@@\n <残す行>\n-<消す行>\n+<足す行>"}]`（残す行は頭に半角スペース。2か所に当たると最初の場所が書き換わるので、1か所に決まる行を選ぶ） を1回渡して本文を直す。差分は、直前に読み直した本文から作る。差分が当たらずエラーになったら、全置換に切り替えず、図は直していないと報告して終える
+   - 画像の差し替えは、`alt` が `<name>-order-v<N>.png` の `<linear-image …>` の行を消し、返ってきた markdown の行を足す。この行の URL には数分で切れる署名が付いているので、前に読んだ本文から写さない
+   - 初回は、本文の先頭に `# 子チケットの順番（<UPDATED>時点）` の節を作り、図と、子ごとの箇条（担当・状態・何の後に着手できるか）を置く。本文が引用（テンプレートの注意書き）で始まるなら、引用の後の最初の見出しの前に足し、そうでなければ本文の先頭に足す
    - 本文に「〜時点」の日付や、各チケットの状態（レビュー中・マージ済み）を書いた箇条があれば、図に合わせる。孫の箱に置き換えた子の箇条は、図でなく子の Linear の状態に合わせる
    - 本文の箇条に無かった子には、待つ相手と同じ節に、隣の箇条と同じ形で箇条を1つ足す
 
-完了: 保存の結果の本文で、画像の alt が新しいファイル名になり、箇条の状態が図と一致し（孫の箱に置き換えた子を除く）、触っていない節が残っている。
+完了: 保存した後に読み直した本文で、画像の alt が新しいファイル名になり、箇条の状態が図と一致し（孫の箱に置き換えた子を除く）、触っていない節が残っている。
 
 ## 6. 元の HTML を残す
 
