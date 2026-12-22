@@ -269,32 +269,37 @@ def rex(*args):
     return subprocess.run(["rex", *args], capture_output=True, text=True, timeout=5, check=True).stdout
 
 
-def mark_tab(on):
-    """Only the mark is added or removed, so a name the user changes meanwhile is kept. The
-    watch must work without Rex, so a failure here is ignored."""
+def mark_tab(on, tab=None):
+    """Returns the tab, to unmark the same one if the pane moves. Only the mark is added or
+    removed, so a name the user changes meanwhile is kept. The watch must work without Rex, so
+    a failure here is ignored."""
     if not os.environ.get("REX_BLOCK"):
-        return
+        return None
     try:
-        tab = json.loads(rex("whoami", "--json"))["window_id"]
+        tab = tab or json.loads(rex("whoami", "--json"))["window_id"]
         label = json.loads(rex("window", "inspect", tab, "--json"))["label"]
         wanted = (TAB_MARK if on else "") + label.removeprefix(TAB_MARK)
         if wanted != label:
             rex("window", "rename", tab, wanted)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
         pass
+    return tab
 
 
 def run():
     stops = (signal.SIGTERM, signal.SIGHUP)
     for s in stops:
         signal.signal(s, lambda number, _: sys.exit(128 + number))
+    tab = None
     try:
-        mark_tab(True)
+        tab = mark_tab(True)
         return main()
     finally:
         for s in stops:
             signal.signal(s, signal.SIG_IGN)
-        mark_tab(False)
+        # The events are already saved as told, so they must be out before a kill can come.
+        sys.stdout.flush()
+        mark_tab(False, tab)
 
 
 def main():
