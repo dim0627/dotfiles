@@ -142,6 +142,7 @@ class Mergeable(unittest.TestCase):
         self.assertFalse(self.ok(runs=[run(1, status="queued")]))
         # A failed check whose rerun was skipped on purpose: GitHub calls the PR clean.
         self.assertTrue(self.ok(runs=[run(1, conclusion="failure")]))
+        self.assertTrue(self.ok("has_hooks", runs=[run(1, conclusion="failure")]))
         self.assertFalse(self.ok("behind", runs=[run(1, conclusion="failure")]))
         self.assertFalse(self.ok("behind", statuses=[status(1, "failure")]))
         self.assertFalse(self.ok(statuses=[status(1, "pending")]))
@@ -201,11 +202,18 @@ class CheckPr(unittest.TestCase):
 
     def test_mergeable_is_told_again_after_ci_turns_green(self):
         seen, approved, told = {"77 Mx"}, [note(1, ANN, "", "1", "APPROVED")], []
-        for conclusion, state in (("success", "clean"), ("failure", "unstable"), ("success", "clean"), ("success", "unknown"), ("success", "clean")):
+        for conclusion, state in (("success", "clean"), ("failure", "unstable"), ("success", "clean"), ("failure", "blocked"), ("success", "clean")):
             events = self.check(seen, approved, runs=[run(1, conclusion=conclusion)], mergeable_state=state)[0]
             told.append("7 looks mergeable" in wp.new_events("7", events, seen))
-        self.assertEqual(told, [True, False, True, False, False])
+        self.assertEqual(told, [True, False, True, False, True])
         self.assertIn("77 Mx", seen)
+
+    def test_a_state_that_is_briefly_unknown_is_not_news(self):
+        seen, approved, told = set(), [note(1, ANN, "", "1", "APPROVED")], []
+        for state in ("clean", "unknown", "clean"):
+            events = self.check(seen, approved, runs=[run(1, conclusion="failure")], mergeable_state=state)[0]
+            told.append("7 looks mergeable" in wp.new_events("7", events, seen))
+        self.assertEqual(told, [True, False, False])
 
     def test_approval_rule_is_passed_on(self):
         self.assertEqual(self.check(set())[0], [])
