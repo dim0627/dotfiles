@@ -92,12 +92,12 @@ HTML の `<script>` の先頭にあるデータを直す。
 ```bash
 # 画面を図より大きくする（はみ出した分は写らない。この幅で12列まで入る）。最後の 2 は、縮めて表示しても字がつぶれないようにする倍率
 agent-browser set viewport 3200 4000 2
-# 線は Web フォント（M PLUS 1 Code）を読み終えてから引かれるので、それを待つ。待ちきれなければ、ページの文字を出す
-agent-browser open "file://<scratchpad>/<html>" && agent-browser wait "body[data-ready]" && agent-browser screenshot "#fig" <scratchpad>/<html の拡張子を .png にした名前> || agent-browser get text body
+# 線は Web フォント（M PLUS 1 Code）を読み終えてから引かれるので、それを待つ。待ちきれなければ、前に撮った PNG を消して、ページの文字を出す
+agent-browser open "file://<scratchpad>/<html>" && agent-browser wait "body[data-ready]" && agent-browser screenshot "#fig" <scratchpad>/<html の拡張子を .png にした名前> || { rm -f <同じ PNG>; agent-browser get text body; }
 agent-browser close
 ```
 
-- `wait` が時間切れになったら、データが間違っている。続けて出るページの文字の先頭に、直す所が書いてある。直して撮り直す
+- `wait` が時間切れになったら、続けて出るページの文字の先頭に、データの直す所が書いてある。直して撮り直す。文字が何も出なければ、データの構文エラー（カンマの抜けなど）を直す。図の文字だけが出ていれば、フォントを読み込めていないので、データは変えずに撮り直す
 - 撮った PNG を Read で開き、文字の重なり、箱のはみ出し、矢印が箱を突き抜けていないか、字が M PLUS 1 Code でない代わりのフォントになっていないかを見る。崩れていたら、行と列の置き方を変えて撮り直す
 
 完了: 最後に撮った PNG に全部の箱が切れずに入り、重なりが無い。
