@@ -25,6 +25,10 @@ def run(id, name="test", conclusion="success", status="completed", suite=1, app=
     return {"id": id, "name": name, "conclusion": conclusion, "status": status, "check_suite": {"id": suite}, "app": {"id": app}, "html_url": "u"}
 
 
+def workflow(suite, id, event="pull_request"):
+    return {"check_suite_id": suite, "workflow_id": id, "event": event}
+
+
 def status(id, state, context="deploy"):
     return {"id": id, "state": state, "context": context, "target_url": None}
 
@@ -94,11 +98,24 @@ class Verdicts(unittest.TestCase):
 
 class Ci(unittest.TestCase):
     def test_newest_run_per_workflow_app_and_name(self):
-        workflows = [{"check_suite_id": 1, "workflow_id": 10}, {"check_suite_id": 2, "workflow_id": 10}, {"check_suite_id": 3, "workflow_id": 11}]
+        workflows = [workflow(1, 10), workflow(2, 10), workflow(3, 11)]
         runs = [run(2, suite=2), run(1, conclusion="failure"), run(3, suite=3), run(4, "other"),
                 run(5, suite=8, app=2), run(6, suite=9, app=2), run(7, suite=9, app=3)]
         self.assertEqual(sorted(r["id"] for r in wp.latest_runs(runs, workflows)), [2, 3, 4, 6, 7])
         self.assertEqual(len(wp.latest_runs([{**run(1), "check_suite": None, "app": None}], [])), 1)
+
+    def test_push_and_pull_request_runs_are_both_kept(self):
+        got = wp.latest_runs([run(1, conclusion="failure"), run(2, suite=2)], [workflow(1, 10, "push"), workflow(2, 10)])
+        self.assertEqual(sorted(r["id"] for r in got), [1, 2])
+
+    def test_a_skipped_run_replaces_nothing(self):
+        for real in (run(1, conclusion="failure"), run(1, conclusion=None, status="in_progress")):
+            self.assertEqual(wp.latest_runs([real, run(2, conclusion="skipped")], []), [real])
+
+    def test_workflow_runs_reads_every_page(self):
+        with mock.patch.object(wp, "get", side_effect=[{"workflow_runs": [1] * 100}, {"workflow_runs": [2]}]) as get:
+            self.assertEqual(len(wp.workflow_runs("o/r", "abc")), 101)
+        self.assertEqual([c.args[0] for c in get.call_args_list], [f"repos/o/r/actions/runs?head_sha=abc&per_page=100&page={p}" for p in (1, 2)])
 
     def test_failures(self):
         runs = [run(1, conclusion=c) for c in ("success", "skipped", "cancelled", None)] + [run(9, "bad", "failure")]
@@ -125,12 +142,12 @@ class Mergeable(unittest.TestCase):
 
 
 class CheckPr(unittest.TestCase):
-    def check(self, seen, reviews=(), items=(), comments=(), runs=(run(1),), statuses=(), need_approval=True, **pull):
+    def check(self, seen, reviews=(), items=(), comments=(), runs=(run(1),), statuses=(), workflows=(), need_approval=True, **pull):
         pull = {"state": "open", "merged": False, "draft": False, "mergeable": True, "mergeable_state": "clean", "user": ME,
                 "head": {"sha": "abcdef1234"}, "base": {"ref": "main"}, **pull}
         pages = {"repos/o/r/pulls/7/reviews": reviews, "repos/o/r/issues/7/comments": comments,
                  "repos/o/r/commits/abcdef1234/check-runs": runs, "repos/o/r/pulls/7/comments": []}
-        with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": list(statuses), "workflow_runs": []}), \
+        with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": list(statuses), "workflow_runs": list(workflows)}), \
                 mock.patch.object(wp.por, "gh_pages", side_effect=lambda p: list(pages[p])), \
                 mock.patch.object(wp.por, "open_items", return_value=("url", list(items))), \
                 mock.patch.object(wp.por, "review_threads", return_value=[]):
@@ -165,6 +182,7 @@ class CheckPr(unittest.TestCase):
         self.assertEqual(plain, self.mergeable_key(mergeable_state="behind"))
         self.assertNotEqual(plain, self.mergeable_key(comments=[note(2, ANN, "wait", "2")]))
         self.assertNotEqual(plain, self.mergeable_key(runs=[run(1), run(2, "slow")]))
+        self.assertEqual(plain, self.mergeable_key(runs=[run(7), run(8, "labeled", "skipped")]))
         self.assertNotEqual(plain, self.mergeable_key(statuses=[status(5, "success")]))
 
     def test_mergeable_is_told_again_after_a_comment_is_answered(self):
@@ -180,6 +198,10 @@ class CheckPr(unittest.TestCase):
     def test_failure_and_verdict_are_reported(self):
         got = self.check(set(), [note(1, ANN, "", "1", "CHANGES_REQUESTED")], runs=[run(4, conclusion="failure")])[0]
         self.assertEqual(keys(got), ["F4", "V1"])
+
+    def test_a_replaced_failure_is_quiet(self):
+        runs = [run(1, conclusion="failure"), run(2, suite=2)]
+        self.assertEqual(self.check(set(), runs=runs, workflows=[workflow(1, 10), workflow(2, 10)])[0], [])
 
     def test_bot_summary_needs_an_open_item(self):
         summary = [note(2, BOT, "1 findings", "2")]

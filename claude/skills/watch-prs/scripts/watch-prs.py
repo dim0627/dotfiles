@@ -13,7 +13,7 @@ Prints one line per new event, "<PR> <what>":
   approved by / changes requested by ...   a person's latest verdict
   ci failed: ...
   conflict with <base>
-  looks mergeable            GitHub would let it merge; told again when the open comments change
+  looks mergeable            GitHub would let it merge; told again when the open comments or the CI results change
   merged | closed
   LOOKUP_ERROR ...           this PR could not be read
 then "REMAINING <numbers>", the PRs still open, or "ALL_CLOSED".
@@ -115,11 +115,11 @@ def verdict_events(latest):
 
 def latest_runs(runs, workflow_runs):
     """A rerun or a relabel leaves the old run in the list; only the newest counts. Two workflows
-    can have a job of the same name, and all of them belong to one app, so the workflow is part
-    of the key."""
-    workflow_of = {w["check_suite_id"]: w["workflow_id"] for w in workflow_runs}
+    can have a job of the same name, and one workflow can run for both push and pull_request, so
+    both are part of the key. A skipped run replaces nothing: adding any label makes one."""
+    workflow_of = {w["check_suite_id"]: (w["workflow_id"], w["event"]) for w in workflow_runs}
     latest = {}
-    for r in sorted(runs, key=lambda r: r["id"]):
+    for r in sorted(runs, key=lambda r: (r["conclusion"] != "skipped", r["id"])):
         workflow = workflow_of.get((r["check_suite"] or {}).get("id"))
         latest[workflow, (r["app"] or {}).get("id"), r["name"]] = r
     return list(latest.values())
@@ -152,6 +152,16 @@ def get(path):
     return json.loads(por.gh(["api", path]))
 
 
+def workflow_runs(repo, sha):
+    rows, page = [], 1
+    while True:
+        got = get(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100&page={page}")["workflow_runs"]
+        rows += got
+        if len(got) < 100:
+            return rows
+        page += 1
+
+
 def read_pull(repo, number):
     """GitHub computes mergeable after the first read, and again each time the base moves."""
     for attempt in range(MERGEABLE_READS):
@@ -180,8 +190,7 @@ def check_pr(repo, number, seen, need_approval):
     author, sha = por.login(pull["user"]), pull["head"]["sha"]
     reviews = por.gh_pages(f"{base}/reviews")
     latest = verdicts(reviews)
-    workflow_runs = get(f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100")["workflow_runs"]
-    runs = latest_runs(por.gh_pages(f"repos/{repo}/commits/{sha}/check-runs"), workflow_runs)
+    runs = latest_runs(por.gh_pages(f"repos/{repo}/commits/{sha}/check-runs"), workflow_runs(repo, sha))
     statuses = get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
     summary_open = any(item.startswith("bot summary (") for item in por.open_items(repo, number)[1])
 
@@ -197,7 +206,8 @@ def check_pr(repo, number, seen, need_approval):
     if looks_mergeable(pull, latest, runs, statuses, need_approval):
         # Told again when a comment comes or is answered, and when more of CI has finished.
         # The base is left out: on a busy base it would wake the session at every check.
-        parts = [key for key, _ in talk] + [str(r["id"]) for r in runs + statuses]
+        parts = [key for key, _ in talk] + [r["name"] for r in runs if r["conclusion"] != "skipped"]
+        parts += [s["context"] for s in statuses]
         key = f"M{sha[:7]}:{digest(' '.join(sorted(parts)))}"
         # Only the last situation is remembered, so coming back to an earlier one is news.
         seen -= {s for s in seen if s.startswith(f"{number} M") and s != f"{number} {key}"}
