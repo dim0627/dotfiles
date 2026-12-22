@@ -45,14 +45,18 @@ Linear の子は、親の項目がどこまで進んだかを知るために読�
 チケットに GitHub PR のリンクやブランチ名が含まれている場合、PR から変更内容を把握する:
 
 ```bash
-gh pr view <番号> -R <PR の URL の owner/repo> --json title,state,baseRefName,files,commits
+gh pr view <番号> -R <PR の URL の owner/repo> --json title,state,baseRefName,mergeCommit,files,commits
 ```
 
 ```bash
 gh pr list -R <担当のコードの owner/repo> --state all --limit 100 --search "<チケットID or キーワード>" --json number,title,state,headRefName
 ```
 
+チケットが別のリポジトリの Issue なら、検索語は `#42` でなく Issue の URL にする。`#42` だと、担当のコードのリポジトリの #42 に当たる。
+
 100件返ってきたら続きが漏れているので、同じ検索語のまま `--limit 1000` で引き直す（検索語を絞ると、関係する PR まで外れる）。それでも1000件返ったら、GitHub の検索はそれより先を返さないので、引き直さずに、検索語が広すぎると報告して、更新案を出さずに止まる。
+
+本文に PR のリンクがあっても、担当外の項目の PR は読まない。
 
 PR を完了の根拠にするなら、`state` が `MERGED` のものに限る。`CLOSED` はマージされずに閉じたもの。`baseRefName` がデフォルトブランチでない PR（積んだ PR など）は、変更がデフォルトブランチのコードに入っているのを確かめてから根拠にする。
 
@@ -112,9 +116,10 @@ PR の変更ファイル一覧がある場合はそれも参照する。
 
 **⏳ 未着手（変更なし）**
 - 項目E
+- 項目F — 作業中（#123 が open）
 ```
 
-該当がないセクションは省略する。
+該当がないセクションは省略する。コミットの SHA は、PR から取るなら `mergeCommit` の先頭7文字。完了・内容変更・追加のどれも無ければ、本文に書き戻すものは無いと1行添え、手順5の書き戻しを飛ばす（閉じるかを聞く決まりと「🖼 図」の節は、そのまま当てる）。
 
 Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket-order-diagram/SKILL.md) が置いたもの）があれば、更新案の最後に「🖼 図」の節を足し、状態・担当・PR が変わる箱を並べる。
 
