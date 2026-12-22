@@ -20,7 +20,7 @@ allowed-tools: Bash(gh pr list*), Bash(gh pr view*), Bash(gh issue view*), Bash(
 | バックエンド | 判別パターン | 取得コマンド |
 | --- | --- | --- |
 | GitHub | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <番号> -R <owner>/<repo> --json number,title,body,labels,state,url` + `gh issue view <番号> -R <owner>/<repo> --comments` |
-| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`status`・`team`・`description`・`comments`（`body`・`author`・`replies`）・`subIssues`（`title`・`status`）・`pullRequests`・`attachments` を選ぶ（選んだものしか返らない）。一覧には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
+| Linear | `XXX-123` 形式 / `linear.app` URL | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`status`・`team`・`description`・`comments`（`body`・`author`・`replies`）・`subIssues`（`title`・`status`・`team`・`assignee`）・`pullRequests`・`attachments` を選ぶ（選んだものしか返らない）。一覧には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments(include_resolved: true)`（決定は解決済みの議論に残りやすい） |
 | 判別不能 | — | ユーザーに確認 |
 
@@ -121,7 +121,7 @@ Linear の本文に `*-order-v<N>.png` の図（[ticket-order-diagram](../ticket
 | バックエンド | 書き戻しコマンド | 補足 |
 | --- | --- | --- |
 | GitHub | `gh issue edit <番号 or URL> --body-file <一時ファイル>` | 他リポジトリは URL 直指定か `--repo owner/repo` を併用。改行・コードブロックを含むため `--body` 直渡しは避け、一時ファイル経由が安全 |
-| Linear | `mcp__claude_ai_Linear__UpdateIssue` | チケットの UUID（`RetrieveEntities` の `id`）を指定し、`description` に `[{"type": "patch", "value": "<v4a 形式の差分>"}]` を渡して変更箇所だけ更新する（全置換はしない。罠は CLAUDE.md の「外部ドキュメント記法」） |
+| Linear | `mcp__claude_ai_Linear__UpdateIssue` | チケットの UUID（`RetrieveEntities` の `id`）を指定し、`description` に `[{"type": "patch", "value": "@@\n <残す行>\n-<消す行>\n+<足す行>"}]`（残す行は頭に半角スペース。2か所に当たると最初の場所が書き換わるので、1か所に決まる行を選ぶ） を渡して変更箇所だけ更新する（全置換はしない。罠は CLAUDE.md の「外部ドキュメント記法」） |
 | Notion | `mcp__claude_ai_Notion__notion-update-page` | ページIDを指定して本文を更新 |
 
 更新時の注意:

@@ -16,7 +16,7 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | バックエンド | 判別パターン | 取得 |
 | --- | --- | --- |
 | GitHub Issue | `github.com` URL / `owner/repo#N` / `#N` / 数字のみ | `gh issue view <参照> --json number,title,body,url` + `gh issue view <参照> --comments` |
-| Linear | `XXX-123` / `linear.app` URL / コメント ID | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `description` と `comments`（`body`・`author`・`replies`）を選ぶ。`comments` には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
+| Linear | `XXX-123` / `linear.app` URL / コメント ID | `mcp__claude_ai_Linear__RetrieveEntities` の `selectByType` で `title`・`url`・`description`・`comments`（`body`・`author`・`replies`）を選ぶ。`comments` には `offset` と `limit` を付け、`page.hasMore` が false になるまで読む |
 | Notion | `notion.so` URL / 32桁hex / ハイフン付きUUID | `mcp__claude_ai_Notion__notion-fetch` + `mcp__claude_ai_Notion__notion-get-comments` |
 | Markdown | `.md` のファイルパス | `Read` |
 
@@ -73,7 +73,7 @@ allowed-tools: Bash(gh issue view*), Bash(gh issue edit*), Bash(gh pr view*), Ba
 | バックエンド | 書き戻し方法 |
 | --- | --- |
 | GitHub Issue | `gh issue edit <番号 or URL> --body-file <一時ファイル>`（コメントは `gh api repos/{owner}/{repo}/issues/comments/{id} -X PATCH -f body=...`） |
-| Linear チケット本文 | `mcp__claude_ai_Linear__UpdateIssue`（チケットの UUID を指定し、`description` に `[{"type": "patch", "value": "<v4a 形式の差分>"}]` を渡す。全置換はしない） |
+| Linear チケット本文 | `mcp__claude_ai_Linear__UpdateIssue`（チケットの UUID を指定し、`description` に `[{"type": "patch", "value": "@@\n <残す行>\n-<消す行>\n+<足す行>"}]`（残す行は頭に半角スペース。2か所に当たると最初の場所が書き換わるので、1か所に決まる行を選ぶ） を渡す。全置換はしない） |
 | Linear コメント | `mcp__claude_ai_Linear__EditComment`（`body` は全文の置き換え。読んだ全文の該当箇所だけを変えて渡す） |
 | Notion ページ | `mcp__claude_ai_Notion__notion-update-page` |
 | Markdown ファイル | `Edit` |
