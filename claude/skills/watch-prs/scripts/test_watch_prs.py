@@ -202,10 +202,12 @@ class CheckPr(unittest.TestCase):
 
     def test_mergeable_is_told_again_after_ci_turns_green(self):
         seen, approved, told = {"77 Mx"}, [note(1, ANN, "", "1", "APPROVED")], []
-        for conclusion, state in (("success", "clean"), ("failure", "unstable"), ("success", "clean"), ("failure", "blocked"), ("success", "clean")):
-            events = self.check(seen, approved, runs=[run(1, conclusion=conclusion)], mergeable_state=state)[0]
+        steps = [("success", "clean"), ("failure", "unstable"), ("success", "clean"), ("failure", "behind"), ("success", "behind"),
+                 ("failure", "unknown"), ("success", "clean"), ("success", "blocked"), ("success", "clean")]
+        for id, (conclusion, state) in enumerate(steps):
+            events = self.check(seen, approved, runs=[run(id, conclusion=conclusion)], mergeable_state=state)[0]
             told.append("7 looks mergeable" in wp.new_events("7", events, seen))
-        self.assertEqual(told, [True, False, True, False, True])
+        self.assertEqual(told, [True, False, True, False, True, False, True, False, False])
         self.assertIn("77 Mx", seen)
 
     def test_a_state_that_is_briefly_unknown_is_not_news(self):
