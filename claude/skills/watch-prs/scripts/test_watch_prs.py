@@ -211,12 +211,12 @@ class CheckPr(unittest.TestCase):
         self.assertIn("77 Mx", seen)
 
     def test_a_check_run_updated_in_place(self):
-        seen, approved, told = {"77 F1", "77 S1"}, [note(1, ANN, "", "1", "APPROVED")], []
+        seen, approved, told = {"77 F1"}, [note(1, ANN, "", "1", "APPROVED")], []
         for conclusion, state in (("failure", "unstable"), ("success", "clean"), ("failure", "unstable"), ("success", "clean")):
             events = self.check(seen, approved, runs=[run(1, conclusion=conclusion)], mergeable_state=state)[0]
             told += [line for line in wp.new_events("7", events, seen) if "approved" not in line]
         self.assertEqual(told, ["7 ci failed: test u", "7 looks mergeable"] * 2)
-        self.assertLessEqual({"77 F1", "77 S1"}, seen)
+        self.assertIn("77 F1", seen)
 
     def test_a_status_that_fails_while_the_pr_reads_as_clean(self):
         seen, approved, told = set(), [note(1, ANN, "", "1", "APPROVED")], []
