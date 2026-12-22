@@ -30,7 +30,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 
 ## 1. 今の状態を集める
 
-- 親の本文を `RetrieveEntities` で `description` を選んで読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。shu が無い環境なら、図の元の HTML の場所をここでユーザーに聞く。本文に図が無い初回は置き場所を、2回目以降は前回の HTML がある場所を聞く（手順2と手順6で使う）。場所が分からないか、このセッションから読めない場所なら、template から作り直すと伝えて、新しい置き場所を聞く
+- 親の本文を `RetrieveEntities` で `description` を選んで読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。shu が無い環境なら、図の元の HTML の場所をここでユーザーに聞く。本文に図が無い初回は置き場所を、2回目以降は前回の HTML がある場所を聞く（手順2と手順6で使う）。場所が分からないか、このセッションから読めない場所なら、template から作り直すと伝えて、このセッションから書ける新しい置き場所を聞く（手順6ではそこに置く）
 - 親の子を `RetrieveEntities` で `subIssues` を選んで引く。孫は子ごとにもう一度引く。この手順の一覧（`subIssues`・`relations`・`pullRequests`・`attachments`）は、どれも `offset` と `limit` を付け、`page.hasMore` が false になるまで読む
 - 子と孫ごとに `RetrieveEntities` で `title`・`status`・`assignee`・`description`・`pullRequests`・`attachments`・`relations` を選んで読む（1回に10件まで）。待つ関係は `relations` のうち `relationType` が `blocks` のもので、`direction` が `outbound` ならそのチケットが相手を待たせ、`inbound` なら相手を待っている
 - 親の本文に参考で出てくる他チームのチケットも、同じ形で `title`・`status`・`team`・`pullRequests`・`attachments`・`relations` を読む
