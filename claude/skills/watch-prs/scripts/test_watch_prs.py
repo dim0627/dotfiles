@@ -21,8 +21,8 @@ def note(id, user, body, at="", state=None):
     return {"id": id, "user": user, "body": body, "created_at": at, "submitted_at": at, "state": state}
 
 
-def run(id, name="test", conclusion="success", status="completed", at="1", app=1):
-    return {"id": id, "name": name, "conclusion": conclusion, "status": status, "started_at": at, "app": {"id": app}, "html_url": "u"}
+def run(id, name="test", conclusion="success", status="completed", suite=1):
+    return {"id": id, "name": name, "conclusion": conclusion, "status": status, "check_suite": {"id": suite}, "html_url": "u"}
 
 
 def status(id, state, context="deploy"):
@@ -63,11 +63,22 @@ class Conversation(unittest.TestCase):
     def test_an_empty_review_of_the_author_answers_nothing(self):
         self.assertEqual(keys(wp.conversation_events([note(1, ANN, "q", "1")], [note(2, ME, "", "2", "COMMENTED")], "me", False)), ["C1"])
 
-    def test_bot_summary_only_with_uncovered_findings(self):
-        found, none = note(1, BOT, "2 findings", "1"), note(2, BOT, "0 findings", "2")
-        chatter = note(3, BOT, "deployed", "3")
-        self.assertEqual(wp.conversation_events([found, none, chatter], [], "me", True), [("C1", "bot summary: (bot) 2 findings")])
-        self.assertEqual(wp.conversation_events([found], [], "me", False), [])
+    def test_a_dismissed_review_still_asks(self):
+        reviews = [note(1, ANN, "LGTM, but rename foo", "1", "DISMISSED"), note(2, ANN, "LGTM", "2", "DISMISSED")]
+        self.assertEqual(keys(wp.conversation_events([], reviews, "me", False)), ["R1"])
+
+    def summaries(self, *comments, summary_open=True):
+        return wp.conversation_events(list(comments), [], "me", summary_open)
+
+    def test_latest_bot_summary_of_each_kind(self):
+        old, new = note(1, BOT, "2 findings", "1"), note(2, BOT, "1 findings", "2")
+        labels, chatter = note(3, BOT, "1 ask, 0 IMO, 0 nit", "3"), note(4, BOT, "deployed", "4")
+        self.assertEqual([t for _, t in self.summaries(old, new, labels, chatter)], ["bot summary: (bot) 1 findings", "bot summary: (bot) 1 ask, 0 IMO, 0 nit"])
+        self.assertEqual(self.summaries(old, note(2, BOT, "0 findings", "2")), [])
+        self.assertEqual(self.summaries(old, summary_open=False), [])
+
+    def test_an_edited_bot_summary_is_new(self):
+        self.assertNotEqual(keys(self.summaries(note(1, BOT, "1 findings", "1"))), keys(self.summaries(note(1, BOT, "3 findings", "1"))))
 
 
 class Verdicts(unittest.TestCase):
@@ -82,8 +93,8 @@ class Verdicts(unittest.TestCase):
 
 
 class Ci(unittest.TestCase):
-    def test_newest_run_per_app_and_name(self):
-        runs = [run(2, at="2"), run(1, conclusion="failure", at="1"), run(3, conclusion="failure", at="1", app=2)]
+    def test_newest_run_per_workflow_run_and_name(self):
+        runs = [run(2), run(1, conclusion="failure"), run(3, conclusion="failure", suite=2)]
         self.assertEqual(sorted(r["id"] for r in wp.latest_runs(runs)), [2, 3])
 
     def test_failures(self):
@@ -93,32 +104,32 @@ class Ci(unittest.TestCase):
 
 
 class Mergeable(unittest.TestCase):
-    def ok(self, state="clean", verdicts=("APPROVED",), runs=(run(1),), statuses=(status(1, "success"),), blockers=()):
+    def ok(self, state="clean", verdicts=("APPROVED",), runs=(run(1),), statuses=(status(1, "success"),), need_approval=True):
         latest = {str(i): {"state": v} for i, v in enumerate(verdicts)}
-        return wp.looks_mergeable({"mergeable_state": state}, latest, runs, statuses, blockers)
+        return wp.looks_mergeable({"mergeable_state": state}, latest, runs, statuses, need_approval)
 
     def test_each_condition(self):
         for state in ("clean", "has_hooks", "behind"):
             self.assertTrue(self.ok(state))
         self.assertFalse(self.ok("blocked"))
         self.assertFalse(self.ok(verdicts=()))
+        self.assertTrue(self.ok(verdicts=(), need_approval=False))
         self.assertFalse(self.ok(verdicts=("APPROVED", "CHANGES_REQUESTED")))
-        self.assertFalse(self.ok(runs=[run(1, status="in_progress")]))
+        self.assertFalse(self.ok(runs=[run(1, status="queued")]))
         self.assertFalse(self.ok(statuses=[status(1, "pending")]))
-        self.assertFalse(self.ok(blockers=[("T1", "x")]))
 
 
 class CheckPr(unittest.TestCase):
-    def check(self, seen, reviews=(), items=(), comments=(), **pull):
+    def check(self, seen, reviews=(), items=(), comments=(), runs=(run(1),), need_approval=True, **pull):
         pull = {"state": "open", "merged": False, "draft": False, "mergeable": True, "mergeable_state": "clean", "user": ME,
                 "head": {"sha": "abcdef1234"}, "base": {"ref": "main"}, **pull}
         pages = {"repos/o/r/pulls/7/reviews": reviews, "repos/o/r/issues/7/comments": comments,
-                 "repos/o/r/commits/abcdef1234/check-runs": [run(1)], "repos/o/r/pulls/7/comments": []}
+                 "repos/o/r/commits/abcdef1234/check-runs": runs, "repos/o/r/pulls/7/comments": []}
         with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": []}), \
                 mock.patch.object(wp.por, "gh_pages", side_effect=lambda p: list(pages[p])), \
                 mock.patch.object(wp.por, "open_items", return_value=("url", list(items))), \
                 mock.patch.object(wp.por, "review_threads", return_value=[]):
-            return wp.check_pr("o/r", "7", seen)
+            return wp.check_pr("o/r", "7", seen, need_approval)
 
     def test_closed(self):
         self.assertEqual(self.check(set(), state="closed", merged=True), ([("merged", "merged")], False))
@@ -139,15 +150,34 @@ class CheckPr(unittest.TestCase):
         self.check(seen)
         self.assertEqual(seen, set())
 
-    def test_approved_and_mergeable(self):
-        reviews = [note(1, ANN, "", "1", "APPROVED")]
-        self.assertEqual(self.check(set(), reviews)[0], [("V1", "approved by ann"), ("Mabcdef1", "looks mergeable")])
-        self.assertEqual(self.check(set(), reviews, comments=[note(2, ANN, "wait", "2")])[0], [("C2", "comment: (ann) wait"), ("V1", "approved by ann")])
+    def mergeable_key(self, **kwargs):
+        got = [k for k, what in self.check(set(), [note(1, ANN, "", "1", "APPROVED")], **kwargs)[0] if what == "looks mergeable"]
+        self.assertEqual(len(got), 1)
+        return got[0]
+
+    def test_mergeable_is_told_again_when_the_situation_changes(self):
+        plain = self.mergeable_key()
+        self.assertEqual(plain, self.mergeable_key(mergeable_state="behind"))
+        self.assertNotEqual(plain, self.mergeable_key(comments=[note(2, ANN, "wait", "2")]))
+        self.assertNotEqual(plain, self.mergeable_key(runs=[]))
+
+    def test_approval_rule_is_passed_on(self):
+        self.assertEqual(self.check(set())[0], [])
+        self.assertEqual([w for _, w in self.check(set(), need_approval=False)[0]], ["looks mergeable"])
+
+    def test_failure_and_verdict_are_reported(self):
+        got = self.check(set(), [note(1, ANN, "", "1", "CHANGES_REQUESTED")], runs=[run(4, conclusion="failure")])[0]
+        self.assertEqual(keys(got), ["F4", "V1"])
 
     def test_bot_summary_needs_an_open_item(self):
         summary = [note(2, BOT, "1 findings", "2")]
         self.assertEqual(self.check(set(), comments=summary, items=["inline a.ts:1 (bot) x"])[0], [])
-        self.assertEqual(keys(self.check(set(), comments=summary, items=["bot summary (bot) reports 1"])[0]), ["C2"])
+        self.assertEqual(len(self.check(set(), comments=summary, items=["bot summary (bot) reports 1"])[0]), 1)
+
+    def test_each_pr_gets_its_own_time_limit(self):
+        with mock.patch.object(wp.por, "STARTED", 0):
+            self.check(set())
+            self.assertGreater(wp.por.STARTED, 0)
 
 
 class ReadPull(unittest.TestCase):
@@ -167,7 +197,7 @@ class Main(unittest.TestCase):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(wp.pathlib.Path, "home", return_value=pathlib.Path(home or tmp)), \
                 mock.patch.dict(wp.os.environ, {"CLAUDE_CODE_SESSION_ID": "s"}), mock.patch.object(wp, "session_pid", return_value=42), \
-                mock.patch.object(wp, "check_pr", side_effect=checks), mock.patch.object(wp, "wait", return_value=waits) as wait, \
+                mock.patch.object(wp, "check_pr", side_effect=checks) as self.check_pr, mock.patch.object(wp, "wait", return_value=waits) as wait, \
                 mock.patch.object(sys, "argv", ["x", *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = wp.main()
         self.assertTrue(all(c.args[1] == 42 for c in wait.call_args_list))
@@ -199,8 +229,13 @@ class Main(unittest.TestCase):
         got = self.main([wp.por.GhError("x"), ([("a", "b")], True)], "o/r", "7", "8")
         self.assertEqual(got, (0, ["8 b", "7 LOOKUP_ERROR x", "REMAINING 7 8"], []))
 
+    def test_approval_flag(self):
+        for args, need in ((["o/r", "7"], True), (["--no-approval", "o/r", "7"], False)):
+            self.main([([("a", "b")], True)], *args)
+            self.assertEqual(self.check_pr.call_args.args[3], need)
+
     def test_bad_arguments(self):
-        for args in (["o/r"], ["r", "7"], ["o/r", "x"], []):
+        for args in (["--typo", "o/r", "7"], ["o/r"], ["r", "7"], ["o/r", "x"], []):
             self.assertEqual(self.main([], *args)[0], 2)
 
 
