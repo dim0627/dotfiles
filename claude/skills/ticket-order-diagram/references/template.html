@@ -20,7 +20,7 @@ h2{grid-row:1;margin:0;font-size:14px;line-height:20px;white-space:nowrap}
 .mid strong{display:block;font-size:16px;line-height:21px}
 .mid p{margin:1px 0 0;color:var(--sub)}
 .end{padding:0 11px 7px;display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
-.pr{color:var(--blue);word-break:keep-all}.end span:last-child{flex:none}
+.pr{color:var(--blue);word-break:keep-all}.end span:last-child{flex:none;max-width:50%;text-align:right}
 .api{padding:0 7px;border-radius:9px;background:var(--blue);color:#fff;font-size:12px;font-weight:700}
 .done{--c:var(--sub);--tint:#e6ece2;border-color:#a9b8a6}.done strong,.app strong{color:var(--sub)}
 .review{--c:#7d5200;--tint:#fbecca;border-color:#c8922e}
@@ -54,8 +54,10 @@ const prs=n=>[n[6]].flat().flatMap(l=>l.split(/(?<=、)/)).filter(Boolean);
 const near=(vals,gap)=>{const heads=[];for(const v of [...vals].sort((a,b)=>a-b))if(!heads.length||v-heads.at(-1)>=gap)heads.push(v);return v=>heads.findLastIndex(h=>h<=v)};
 const boxes=Object.values(N),colOf=near(boxes.map(n=>n[0]),100),rowOf=near(boxes.map(n=>n[1]),70);
 const pos=Object.fromEntries(Object.entries(N).map(([k,n])=>[k,[colOf(n[0]),rowOf(n[1])]]));
+const stop=(msg,code)=>{document.body.prepend(msg);throw new Error(code)};
+for(const e of E)for(const k of e)if(!N[k])stop(`E の ["${e.join('","')}"] にある ${k} が N に無い`,"missing");
 const taken=new Map();
-for(const [k,p] of Object.entries(pos)){const at=p.join();if(taken.has(at))throw document.body.prepend(`${N[taken.get(at)][2]} と ${N[k][2]} が同じ列の同じ行にある。y を 148 ずつ離す`),new Error("overlap");taken.set(at,k)}
+for(const [k,p] of Object.entries(pos)){const at=p.join();if(taken.has(at))stop(`${N[taken.get(at)][2]} と ${N[k][2]} が同じ列の同じ行にある。y を 148 ずつ離す`,"overlap");taken.set(at,k)}
 const isDone=n=>n[8]==="done"||n[8]==="app"&&/マージ済み|完了/.test(prs(n).join())&&!/下書き|レビュー中/.test(prs(n).join());
 const fig=document.getElementById("fig"),grid=el("div");grid.id="grid";
 const own=boxes.filter(n=>n[8]!=="app"),api=()=>el("span","api","API");
@@ -63,8 +65,8 @@ fig.append(el("header","",el("b","",`${own.filter(n=>n[8]==="done").length}/${ow
  E.some(([a])=>!isDone(N[a]))&&el("span","","点線は、前がまだ終わっていない"),
  OAS.size&&el("span","",api()," は API の形が変わる"),
  el("span","",`${UPDATED} 時点`))),grid);
-const side=SPLIT===null?-1:Math.min(...boxes.filter(n=>n[0]>SPLIT).map(n=>colOf(n[0]))),head=side>0&&side<Infinity?1:0;
-if(head)[["順番があるもの",0],["他を待たずに進められるもの",side]].forEach(([t,c])=>{const h=el("h2","",t);h.style.gridColumn=c+1;grid.append(h)});
+const side=SPLIT===null?-1:Math.min(...boxes.filter(n=>n[0]>SPLIT).map(n=>colOf(n[0]))),head=side>=0&&side<Infinity?1:0;
+if(head)[side&&["順番があるもの",0],["他を待たずに進められるもの",side]].filter(Boolean).forEach(([t,c])=>{const h=el("h2","",t);h.style.gridColumn=c+1;grid.append(h)});
 const dom={};
 for(const [k,n] of Object.entries(N)){
  const [,,id,title,d1,d2,,who,kind]=n,pr=el("span","pr");
@@ -82,16 +84,17 @@ const draw=()=>{
   if(!i)return`M${x} ${y}`;if(i===pts.length-1)return d+`L${x} ${y}`;
   const [a,b]=pts[i-1],[c,e]=pts[i+1],q=Math.min(r,Math.hypot(x-a,y-b)/2,Math.hypot(c-x,e-y)/2),s=Math.sign;
   return d+`L${x-s(x-a)*q} ${y-s(y-b)*q}Q${x} ${y} ${x+s(c-x)*q} ${y+s(e-y)*q}`},"");
- // 縦の線は、出どころの箱ごとに少しずらす。重なると、どの箱から来た線か読めない
- const lanes={},lane=(gap,k)=>{const l=lanes[gap]??=[];if(!l.includes(k))l.push(k);return l.indexOf(k)};
+ // 出どころの違う線が重なると、どの箱を待つのか読み違える。箱の間を通る線は出どころごとにずらし、
+ // 曲がって着く線は、箱から出る線（箱の中央の高さ）より上に着ける
+ const lanes={},lane=(gap,k,step,room)=>{const l=lanes[gap]??=[];if(!l.includes(k))l.push(k);return()=>(l.indexOf(k)-(l.length-1)/2)*Math.min(step,room/Math.max(l.length-1,1))};
  const wires=E.map(([a,b])=>{
   const [ca,ra]=pos[a],[cb,rb]=pos[b],A=box(a),B=box(b);
-  if(cb<=ca)throw document.body.prepend(`${N[b][2]} は ${N[a][2]} を待つので、右の列に置く`),new Error("order");
-  const v=(gap,k)=>{const i=lane(gap,k);return()=>gap*(204+GX)-GX/2-3+(i-(lanes[gap].length-1)/2)*7};
+  if(cb<=ca)stop(`${N[b][2]} は ${N[a][2]} を待つので、右の列に置く`,"order");
+  const v=gap=>{const d=lane("x"+gap,a,7,22);return()=>gap*(204+GX)-GX/2-3+d()},in_=B.y-12;
   if(ra===rb&&free(ra,ca,cb))return{a,pts:()=>[[A.r,A.y],[B.l,B.y]]};
-  if(free(ra,ca,cb)){const x=v(cb,a);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),B.y],[B.l,B.y]]}}
-  if(free(rb,ca,cb)){const x=v(ca+1,a);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),B.y],[B.l,B.y]]}}
-  const x=v(ca+1,a),z=v(cb,a),y=B.t-GY/2;return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),y],[z(),y],[z(),B.y],[B.l,B.y]]};
+  if(free(ra,ca,cb)){const x=v(cb);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),in_],[B.l,in_]]}}
+  if(free(rb,ca,cb)){const x=v(ca+1);return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),in_],[B.l,in_]]}}
+  const x=v(ca+1),z=v(cb),h=lane("y"+rb,a,5,12),y=()=>B.t-GY/2+h();return{a,pts:()=>[[A.r,A.y],[x(),A.y],[x(),y()],[z(),y()],[z(),in_],[B.l,in_]]};
  });
  const NS="http://www.w3.org/2000/svg",svg=document.createElementNS(NS,"svg");
  svg.setAttribute("width",grid.offsetWidth);svg.setAttribute("height",grid.offsetHeight);
@@ -101,7 +104,7 @@ const draw=()=>{
   add(bend(p),{fill:"none",stroke:c,"stroke-width":2.5,...(ok?{}:{"stroke-dasharray":"5 5"})});
   add(`M${x-9} ${y-5}L${x-1} ${y}L${x-9} ${y+5}Z`,{fill:c});
  });
- if(head){const x=side*(204+GX)-GX/2;add(`M${x} 0V${grid.offsetHeight}`,{stroke:"#cfdac8","stroke-width":1.5})}
+ if(head&&side){const x=side*(204+GX)-GX/2;add(`M${x} 0V${grid.offsetHeight}`,{stroke:"#cfdac8","stroke-width":1.5})}
  grid.prepend(svg);
 };
 // 折り返しで箱の高さが決まるので、フォントを読み終えてから線を引く
