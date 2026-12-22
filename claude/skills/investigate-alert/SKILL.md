@@ -2,7 +2,7 @@
 name: investigate-alert
 description: 今起きている（か直前に起きた）システム全体の障害の初動調査。アラート・障害報告を受け取ったとき、または監視ツールのキャプチャ・エラーメッセージ・スタックトレースを貼られたときに使う
 user-invocable: true
-allowed-tools: Agent, Skill, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, Monitor, TaskStop, mcp__plugin_slack_slack__slack_read_thread, mcp__sentry__*, mcp__cf-observability__*, mcp__cf-builds__*
+allowed-tools: Agent, Skill, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, Monitor, TaskStop, mcp__plugin_slack_slack__slack_read_thread, mcp__cf-observability__*, mcp__cf-builds__*
 ---
 
 **今起きている（か直前に起きた）障害の初動調査。** 原因クラスの切り分けと根拠の提示まで。修正とポストモーテムは含まない。

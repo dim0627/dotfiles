@@ -2,7 +2,7 @@
 name: triage-sentry
 description: Sentry の未解決 issue をトリアージする。現在のリポジトリに紐づく issue を根本原因ごとに束ね、コードと突き合わせて対応要否を根拠つきで判定する
 user-invocable: true
-allowed-tools: mcp__sentry__*, Bash(grep*), Bash(git remote*), Bash(git log*), Read, Grep, Glob, AskUserQuestion
+allowed-tools: Bash(grep*), Bash(git remote*), Bash(git log*), Read, Grep, Glob, AskUserQuestion
 ---
 
 現在開いているリポジトリの Sentry issue をトリアージする。成果物は Sentry の UI が出せないもの — **コードベースと突き合わせた対応要否の判断**。
