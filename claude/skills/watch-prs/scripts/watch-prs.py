@@ -203,17 +203,20 @@ def check_pr(repo, number, seen, need_approval):
         events.append((conflict, f"conflict with {pull['base']['ref']}"))
     elif pull["mergeable"]:
         seen.discard(f"{number} {conflict}")
+    # Some CI apps update one check run in place, so a failure that is gone can come back with its id.
+    failing = {f"{number} {key}" for key, _ in ci_events(runs, statuses)}
+    seen -= {s for s in seen if s.startswith((f"{number} F", f"{number} S"))} - failing
     told = {s for s in seen if s.startswith(f"{number} M")}
     if looks_mergeable(pull, latest, runs, statuses, need_approval):
         # Told again when a comment comes or is answered, and when more of CI has finished.
         # The base is left out: on a busy base it would wake the session at every check.
         parts = [key for key, _ in talk] + [f"{r['name']}:{r['conclusion']}" for r in runs if r["conclusion"] != "skipped"]
-        parts += [s["context"] for s in statuses]
+        parts += [f"{s['context']}:{s['state']}" for s in statuses]
         key = f"M{sha[:7]}:{digest(' '.join(sorted(parts)))}"
         # Only the last situation is remembered, so coming back to an earlier one is news.
         seen -= told - {f"{number} {key}"}
         events.append((key, "looks mergeable"))
-    elif any(f"{number} {key}" not in seen for key, _ in ci_events(runs, statuses)):
+    elif failing - seen:
         # Green again after a new failure is news too. An old failure can stay listed on a
         # mergeable PR, so it does not count.
         seen -= told
