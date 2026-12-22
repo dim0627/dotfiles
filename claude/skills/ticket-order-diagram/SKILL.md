@@ -35,7 +35,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 - 子と孫ごとに `RetrieveEntities` で `title`・`status`・`assignee`・`description`・`pullRequests`・`attachments`・`relations` を選んで読む（1回に10件まで）。待つ関係は `relations` のうち `relationType` が `blocks` のもので、`direction` が `outbound` ならそのチケットが相手を待たせ、`inbound` なら相手を待っている
 - 親の本文に参考で出てくる他チームのチケットも、同じ形で `title`・`status`・`team`・`pullRequests`・`attachments`・`relations` を読む
 - PR は、本文の箇条に出てくるものと、子・孫・他チームのチケットの `pullRequests` と `attachments` にある GitHub の PR を全部見る。状態は PR の URL の owner/repo で `gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state,draft,merged_at}'` を引く（クラウドのセッションは `gh pr view` が通らない）
-- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[] | .status + " " + .filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。触れていれば、そのファイルが出たページを同じ URL で引き直し、`--jq '.[] | select(.filename == "<ファイル>") | .patch'` で差分を読む。`patch` が `null`（差分が大きいと返らない）なら、PR が分かれた地点の SHA を `gh api repos/<owner>/<repo>/compare/<base.sha>...<head.sha> --jq .merge_base_commit.sha` で取り（`base.sha`・`head.sha` は `gh api repos/<owner>/<repo>/pulls/<番号> --jq '.base.sha, .head.sha'`）、その SHA と `head.sha` で `gh api -H 'Accept: application/vnd.github.raw' "repos/<owner>/<repo>/contents/<ファイル>?ref=<SHA>"` を引いて `diff` で比べる。`base.sha` で比べると、PR の後に base に入った別の変更まで混ざる。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。本文に API の形を変えると書いてあるか、PR が OAS のファイルでリクエスト・レスポンスの項目か入口を変えていれば、手順3の `OAS` に入れる。OAS のファイルの説明文・例だけの変更は数えない
+- API の形（リクエスト・レスポンスの項目や入口）が変わるかを、チケットごとに本文と PR の差分で見る。差分は `gh api "repos/<owner>/<repo>/pulls/<番号>/files?per_page=100&page=<p>" --jq '.[] | .status + " " + .filename'` を、100件未満のページまで全部引き、OAS のファイルに触れているかを見る。触れていれば、そのファイルが出たページを同じ URL で引き直し、`--jq '.[] | select(.filename == "<ファイル>") | .patch'` で差分を読む。`patch` が `null`（差分が大きいと返らない）なら、PR が分かれた地点の SHA を `gh api repos/<owner>/<repo>/compare/<base.sha>...<head.sha> --jq .merge_base_commit.sha` で取り（`base.sha`・`head.sha` は `gh api repos/<owner>/<repo>/pulls/<番号> --jq '.base.sha, .head.sha'`）、その SHA と `head.sha` で `gh api -H 'Accept: application/vnd.github.raw' "repos/<owner>/<repo>/contents/<ファイル>?ref=<SHA>"` を引いて `diff` で比べる。`base.sha` で比べると、PR の後に base に入った別の変更まで混ざる。OAS のファイルは OpenAPI の定義そのもので、`openapi.yaml`、そこから `$ref` でたどれる分割した定義、コードから生成してコミットした定義が入る。定義から生成したコード（型・クライアント）は数えない。ファイル名で決まらなければ、PR のブランチ（PR が消したファイルなら base のブランチ）の大元の定義を読み、`$ref` でたどれるかを見る。大元の定義の場所は、`gh api "repos/<owner>/<repo>/git/trees/<ブランチ>?recursive=1" --jq '.tree[].path'` の一覧から、名前に `openapi` か `swagger` が入る yaml・json で探す。本文に API の形を変えると書いてあるか、PR が OAS のファイルでリクエスト・レスポンスの項目か入口を変えていれば、手順3の `OAS` に入れる。OAS のファイルの説明文・例だけの変更は数えない。OAS を直さずにコードだけで項目を変えた PR も、本文に書いてなければ数えない（コードから API の形を読み切れないため）
   - 下の決まりで孫の箱に置き換えた子は、孫ごとに本文と PR で決める。子の本文にだけ API の形を変えると書いてあり、どの孫にも当たらなければ、その子の孫の全部を `OAS` に入れる。印が消えると、API の変更を見落とすため
 - 本文の箇条に無い子は、手順5で本文に箇条を足す。図に無い子は、手順3で前回の `N` と比べて箱を足す（下の決まりで孫の箱に置き換えた子は足さない）
 
@@ -94,7 +94,7 @@ agent-browser open "file://<scratchpad>/<html>" && sleep 2 && agent-browser scre
 agent-browser close
 ```
 
-- ビューポートが小さいと図の下が切れる。図を縦に伸ばしたら、`viewport` の高さも上げる
+- ビューポートが小さいと図の下が切れる。図を縦に伸ばしたら、`viewport` の高さも、横に伸ばしたら（`SIZE` の幅が 1300 を超えたら）幅も `SIZE` の幅＋100 に上げる（`#fig` の左右に余白があるため）
 - 撮った PNG を Read で開き、文字の重なり、箱のはみ出し、矢印が箱を突き抜けていないか、字が Noto Sans JP でない代わりのフォントになっていないかを見る。崩れていたら直して撮り直す。PR の行が箱からはみ出していたら、手順3の配列の形に分けて撮り直す
 
 完了: 最後に撮った PNG に全部の箱と凡例が切れずに入り、重なりが無い。
@@ -107,8 +107,8 @@ agent-browser close
 4. 200 が返ったら、`UpdateIssue` に親の UUID を指定し、`description` に `[{"type": "patch", "value": "@@\n <残す行>\n-<消す行>\n+<足す行>"}]`（残す行は頭に半角スペース。2か所に当たると最初の場所が書き換わるので、1か所に決まる行を選ぶ） を1回渡して本文を直す。差分は、直前に読み直した本文から作る。差分が当たらずエラーになったら、全置換に切り替えず、手順6も飛ばして、図は直していないと報告して終える
    - 画像の差し替えは、`alt` が `<name>-order-v<N>.png` の `<linear-image …>` の行を消し、返ってきた markdown の行を足す。この行の URL には数分で切れる署名が付いているので、前に読んだ本文から写さない
    - 初回は、本文の先頭に `# 子チケットの順番（<UPDATED>時点）` の節を作り、図と、子ごとの箇条（担当・状態・何の後に着手できるか）を置く。本文が引用（テンプレートの注意書き）で始まるなら、引用の後の最初の見出しの前に足し、そうでなければ本文の先頭に足す
-   - 本文に「〜時点」の日付や、各チケットの状態（レビュー中・マージ済み）を書いた箇条があれば、図に合わせる。孫の箱に置き換えた子の箇条は、図でなく子の Linear の状態に合わせる
-   - 本文の箇条に無かった子には、待つ相手と同じ節に、隣の箇条と同じ形で箇条を1つ足す
+   - 本文に「〜時点」の日付や、各チケットの状態（レビュー中・マージ済み）を書いた箇条があれば、図に合わせる。孫の箱に置き換えた子の箇条は、図でなく子の Linear の状態に合わせる。状態の語は、本文の他の箇条が使っている語にそろえる。その状態の語がまだ本文に無ければ、`todo` の箱は「未着手」（Linear が In Progress なら「対応中」）、`review` は「レビュー中」、`done` は「完了」と書く
+   - 本文の箇条に無かった子には、待つ相手と同じ節に、隣の箇条と同じ形で箇条を1つ足す（隣が状態を書いていなければ、足す箇条にも書かない）。待つ相手がいなければ、同じように誰も待たない子の箇条がある節に、それも無ければ子の箇条が並ぶ最後の節に足す
 
 完了: 保存した後に読み直した本文で、画像の alt が新しいファイル名になり、箇条の状態が図と一致し（孫の箱に置き換えた子を除く）、触っていない節が残っている。
 
