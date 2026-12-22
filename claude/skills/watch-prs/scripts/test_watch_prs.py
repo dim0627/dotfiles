@@ -21,8 +21,8 @@ def note(id, user, body, at="", state=None):
     return {"id": id, "user": user, "body": body, "created_at": at, "submitted_at": at, "state": state}
 
 
-def run(id, name="test", conclusion="success", status="completed", suite=1):
-    return {"id": id, "name": name, "conclusion": conclusion, "status": status, "check_suite": {"id": suite}, "html_url": "u"}
+def run(id, name="test", conclusion="success", status="completed", suite=1, app=1):
+    return {"id": id, "name": name, "conclusion": conclusion, "status": status, "check_suite": {"id": suite}, "app": {"id": app}, "html_url": "u"}
 
 
 def status(id, state, context="deploy"):
@@ -93,9 +93,12 @@ class Verdicts(unittest.TestCase):
 
 
 class Ci(unittest.TestCase):
-    def test_newest_run_per_workflow_run_and_name(self):
-        runs = [run(2), run(1, conclusion="failure"), run(3, conclusion="failure", suite=2)]
-        self.assertEqual(sorted(r["id"] for r in wp.latest_runs(runs)), [2, 3])
+    def test_newest_run_per_workflow_app_and_name(self):
+        workflows = [{"check_suite_id": 1, "workflow_id": 10}, {"check_suite_id": 2, "workflow_id": 10}, {"check_suite_id": 3, "workflow_id": 11}]
+        runs = [run(2, suite=2), run(1, conclusion="failure"), run(3, suite=3), run(4, "other"),
+                run(5, suite=8, app=2), run(6, suite=9, app=2), run(7, suite=9, app=3)]
+        self.assertEqual(sorted(r["id"] for r in wp.latest_runs(runs, workflows)), [2, 3, 4, 6, 7])
+        self.assertEqual(len(wp.latest_runs([{**run(1), "check_suite": None, "app": None}], [])), 1)
 
     def test_failures(self):
         runs = [run(1, conclusion=c) for c in ("success", "skipped", "cancelled", None)] + [run(9, "bad", "failure")]
@@ -116,16 +119,18 @@ class Mergeable(unittest.TestCase):
         self.assertTrue(self.ok(verdicts=(), need_approval=False))
         self.assertFalse(self.ok(verdicts=("APPROVED", "CHANGES_REQUESTED")))
         self.assertFalse(self.ok(runs=[run(1, status="queued")]))
+        self.assertFalse(self.ok(runs=[run(1, conclusion="failure")]))
         self.assertFalse(self.ok(statuses=[status(1, "pending")]))
+        self.assertFalse(self.ok(statuses=[status(1, "failure")]))
 
 
 class CheckPr(unittest.TestCase):
-    def check(self, seen, reviews=(), items=(), comments=(), runs=(run(1),), need_approval=True, **pull):
+    def check(self, seen, reviews=(), items=(), comments=(), runs=(run(1),), statuses=(), need_approval=True, **pull):
         pull = {"state": "open", "merged": False, "draft": False, "mergeable": True, "mergeable_state": "clean", "user": ME,
                 "head": {"sha": "abcdef1234"}, "base": {"ref": "main"}, **pull}
         pages = {"repos/o/r/pulls/7/reviews": reviews, "repos/o/r/issues/7/comments": comments,
                  "repos/o/r/commits/abcdef1234/check-runs": runs, "repos/o/r/pulls/7/comments": []}
-        with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": []}), \
+        with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": list(statuses), "workflow_runs": []}), \
                 mock.patch.object(wp.por, "gh_pages", side_effect=lambda p: list(pages[p])), \
                 mock.patch.object(wp.por, "open_items", return_value=("url", list(items))), \
                 mock.patch.object(wp.por, "review_threads", return_value=[]):
@@ -159,7 +164,14 @@ class CheckPr(unittest.TestCase):
         plain = self.mergeable_key()
         self.assertEqual(plain, self.mergeable_key(mergeable_state="behind"))
         self.assertNotEqual(plain, self.mergeable_key(comments=[note(2, ANN, "wait", "2")]))
-        self.assertNotEqual(plain, self.mergeable_key(runs=[]))
+        self.assertNotEqual(plain, self.mergeable_key(runs=[run(1), run(2, "slow")]))
+        self.assertNotEqual(plain, self.mergeable_key(statuses=[status(5, "success")]))
+
+    def test_mergeable_is_told_again_after_a_comment_is_answered(self):
+        seen, approved, told = set(), [note(1, ANN, "", "1", "APPROVED")], []
+        for comments in ([], [], [note(2, ANN, "wait", "2")], [note(2, ANN, "wait", "2"), note(3, ME, "answer", "3")], []):
+            told.append("7 looks mergeable" in wp.new_events("7", self.check(seen, approved, comments=comments)[0], seen))
+        self.assertEqual(told, [True, False, True, True, False])
 
     def test_approval_rule_is_passed_on(self):
         self.assertEqual(self.check(set())[0], [])
