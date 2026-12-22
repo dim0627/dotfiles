@@ -119,7 +119,6 @@
     "deny": [],
     "defaultMode": "auto"
   },
-  "model": "opus",
   "hooks": {
     "PreToolUse": [
       {
@@ -272,17 +271,18 @@
     "ralph-loop@anthropic-plugin-directory": true
   },
   "extraKnownMarketplaces": {},
-  "skipWorkflowUsageWarning": true,
-  "theme": "light-ansi",
-  "switchModelsOnFlag": false,
-  "remoteControlAtStartup": true,
-  "agentPushNotifEnabled": true,
-  "skipAutoPermissionPrompt": true,
   "pluginConfigs": {
     "cc-plugin-agents-md@builtin": {
       "options": {
         "instructionFiles": "claude-md-and-agents-md"
       }
     }
-  }
+  },
+  "skipWorkflowUsageWarning": true,
+  "theme": "light-ansi",
+  "switchModelsOnFlag": false,
+  "remoteControlAtStartup": true,
+  "agentPushNotifEnabled": true,
+  "skipAutoPermissionPrompt": true,
+  "model": "opus"
 }
