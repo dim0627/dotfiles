@@ -1,155 +1,189 @@
 #!/usr/bin/env python3
 """Wait until something new needs attention on the given PRs, print it, and exit.
 
-Usage: watch-prs.py OWNER/REPO PR [PR ...]
+Usage: watch-prs.py [--fresh] OWNER/REPO PR [PR ...]
 
 Meant for Bash run_in_background: the exit wakes the session, so a quiet check costs
 the session nothing. Checks right away, then every INTERVAL_SECONDS.
 
 Prints one line per new event, "<PR> <what>":
-  ready                    left draft (drafts are otherwise ignored)
-  open: ...                feedback pr-open-reviews.py counts as not handled
-  reply: ...               a person answered again in a thread the author had replied to
-  approved by ...
+  ready                      left draft (drafts are otherwise ignored)
+  thread: / comment: ...     written after the PR author's last word there
+  bot summary: ...           a bot summary with findings that inline replies do not cover
+  approved by / changes requested by ...   a person's latest verdict
   ci failed: ...
   conflict with <base>
+  looks mergeable            approved, checks done, nothing above left
   merged | closed
+  LOOKUP_ERROR ...           this PR could not be read
 then "REMAINING <numbers>", the PRs still open, or "ALL_CLOSED".
 
 An event is printed once per session (the seen file is keyed by the session id), so
-feedback left waiting for the user does not wake the session again, and a new session
-sees everything that is still open.
+feedback left waiting for the user does not wake the session again. --fresh forgets
+what was printed: a session that was closed before it handled an event sees it again.
 
 Exit status: 0 = events printed, 2 = bad arguments, 3 = GitHub could not be read
-MAX_FAILURES times in a row, 4 = the session that started it is gone.
+(at once for a login or address problem, else after RETRY_SECONDS ran out),
+4 = the session that started it is gone.
 """
-import hashlib
+import importlib.util
 import json
 import os
 import pathlib
-import re
 import subprocess
 import sys
 import time
 
 INTERVAL_SECONDS = 30 * 60
-MAX_FAILURES = 3
-GH_TIMEOUT_SECONDS = 60
-OPEN_REVIEWS = pathlib.Path(__file__).resolve().parents[2] / "create-pr/scripts/pr-open-reviews.py"
-FAILED = {"failure", "timed_out", "startup_failure", "action_required"}
-THANKS = re.compile(r"[\W_]*((lgtm|ty|thx|thanks|thank you|ありがとう(ございます|ございました)?|了解(です)?)[\W_]*)*", re.IGNORECASE)
+RETRY_SECONDS = (60, 5 * 60, 30 * 60)
+MERGEABLE_READS = 4
+MERGEABLE_WAIT_SECONDS = 5
+NAP_SECONDS = 60
+FAILED_RUN = {"failure", "timed_out", "startup_failure", "action_required"}
+FAILED_STATUS = {"failure", "error"}
+HOPELESS = ("HTTP 401", "HTTP 404", "gh auth login")
 
-
-class LookupFailed(Exception):
-    pass
-
-
-def run(args, timeout, ok=(0,)):
-    try:
-        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        raise LookupFailed(f"timeout: {' '.join(args)}")
-    if done.returncode not in ok:
-        raise LookupFailed(done.stderr.strip()[-300:])
-    return done.stdout
-
-
-def gh(path):
-    return json.loads(run(["gh", "api", path], GH_TIMEOUT_SECONDS))
-
-
-def gh_pages(path, key=None):
-    rows = []
-    for page in range(1, 100):
-        got = gh(f"{path}?per_page=100&page={page}")
-        got = got[key] if key else got
-        rows += got
-        if len(got) < 100:
-            break
-    return rows
-
-
-def login(user):
-    return (user or {}).get("login") or "ghost"
-
-
-def is_bot(user):
-    return (user or {}).get("type") == "Bot"
+# The reading of threads, thanks and bot summaries is shared with create-pr and pr-to-merge.
+_path = pathlib.Path(__file__).resolve().parents[2] / "create-pr/scripts/pr-open-reviews.py"
+_spec = importlib.util.spec_from_file_location("pr_open_reviews", _path)
+por = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(por)
 
 
 def short(body):
     return " ".join((body or "").split())[:120]
 
 
-def digest(text):
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
+def is_thanks(body):
+    return por.ACK.fullmatch(body or "") is not None
 
 
-def open_feedback(output):
-    """Events from pr-open-reviews.py output. The key leaves out what a push or a
-    partial answer changes: the line number and the count of answered findings."""
+def thread_events(threads, comments, author):
+    """Comments after the author's last word in each thread. In a resolved thread only a
+    person answering the author again counts: closing the thread settled the rest."""
+    by_id = {c["id"]: c for c in comments}
     events = []
-    for line in output.splitlines():
-        if not line.startswith("  - "):
-            continue
-        item = line[4:]
-        stable = re.sub(r"^(inline .+?):(\d+|None) \(", r"\1 (", item)
-        stable = re.sub(r"reports \d+ finding\(s\) in all, \d+ answered inline", "", stable)
-        events.append((f"O{digest(stable)}", f"open: {item}"))
+    for resolved, path, line, ids in threads:
+        thread = [by_id[i] for i in ids if i in by_id]
+        mine = [i for i, c in enumerate(thread) if por.login(c["user"]) == author]
+        for c in thread[mine[-1] + 1 if mine else 0:]:
+            if is_thanks(c["body"]) or (resolved and (not mine or por.is_bot(c["user"]))):
+                continue
+            events.append((f"T{c['id']}", f"thread: {path}:{line} ({por.login(c['user'])}) {short(c['body'])}"))
     return events
 
 
-def answered_again(comments, author):
-    """Threads the author replied to, where a person has the last word.
-    pr-open-reviews.py counts these as handled."""
-    threads = {}
-    for comment in sorted(comments, key=lambda c: c["id"]):
-        threads.setdefault(comment.get("in_reply_to_id") or comment["id"], []).append(comment)
+def conversation_events(comments, reviews, author, summary_open):
+    """Comments and review bodies on the PR itself after the author's last one there."""
+    rows = [("C", c, c["created_at"]) for c in comments]
+    rows += [("R", r, r["submitted_at"]) for r in reviews if r["state"] in ("COMMENTED", "CHANGES_REQUESTED")]
+    rows = sorted((r for r in rows if (r[1]["body"] or "").strip()), key=lambda r: r[2])
+    mine = [i for i, (_, row, _) in enumerate(rows) if por.login(row["user"]) == author]
     events = []
-    for thread in threads.values():
-        last = thread[-1]
-        if login(last["user"]) == author or is_bot(last["user"]):
-            continue
-        if not any(login(c["user"]) == author for c in thread) or THANKS.fullmatch(last["body"] or ""):
-            continue
-        events.append((f"T{last['id']}", f"reply: {login(last['user'])} on {last['path']}: {short(last['body'])}"))
+    for kind, row, _ in rows[mine[-1] + 1 if mine else 0:]:
+        who, body = por.login(row["user"]), row["body"]
+        if por.is_bot(row["user"]):
+            found = por.finding_count(body)
+            if summary_open and found and found[1]:
+                events.append((f"{kind}{row['id']}", f"bot summary: ({who}) {short(body)}"))
+        elif not is_thanks(body):
+            events.append((f"{kind}{row['id']}", f"comment: ({who}) {short(body)}"))
     return events
 
 
-def approvals(reviews):
-    return [(f"A{r['id']}", f"approved by {login(r['user'])}") for r in reviews if r["state"] == "APPROVED"]
+def verdicts(reviews):
+    """Each person's latest verdict: {login: review}."""
+    latest = {}
+    for r in sorted((r for r in reviews if r["submitted_at"]), key=lambda r: r["submitted_at"]):
+        if r["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED") and not por.is_bot(r["user"]):
+            latest[por.login(r["user"])] = r
+    return latest
 
 
-def ci_failures(check_runs, sha):
-    return [
-        (f"F{sha[:7]}:{r['name']}", f"ci failed: {r['name']} {r.get('html_url') or ''}".rstrip())
-        for r in check_runs
-        if r.get("conclusion") in FAILED
+def verdict_events(latest):
+    words = {"APPROVED": "approved by", "CHANGES_REQUESTED": "changes requested by"}
+    return [(f"V{r['id']}", f"{words[r['state']]} {who}") for who, r in latest.items() if r["state"] in words]
+
+
+def latest_runs(runs):
+    """A rerun or a relabel leaves the old run in the list; only the newest per app and name counts."""
+    latest = {}
+    for r in sorted(runs, key=lambda r: r["started_at"] or ""):
+        latest[((r["app"] or {}).get("id"), r["name"])] = r
+    return list(latest.values())
+
+
+def ci_events(runs, statuses):
+    events = [(f"F{r['id']}", f"ci failed: {r['name']} {r['html_url']}") for r in runs if r["conclusion"] in FAILED_RUN]
+    return events + [
+        (f"S{s['id']}", f"ci failed: {s['context']} {s['target_url'] or ''}".rstrip())
+        for s in statuses
+        if s["state"] in FAILED_STATUS
     ]
+
+
+def looks_mergeable(pull, latest, runs, statuses, blockers):
+    states = {r["state"] for r in latest.values()}
+    return (
+        "APPROVED" in states
+        and "CHANGES_REQUESTED" not in states
+        and not blockers
+        and all(r["status"] == "completed" for r in runs)
+        and all(s["state"] == "success" for s in statuses)
+        and pull["mergeable_state"] in ("clean", "has_hooks", "behind")
+    )
+
+
+def get(path):
+    return json.loads(por.gh(["api", path]))
+
+
+def read_pull(repo, number):
+    """GitHub computes mergeable after the first read, and again each time the base moves."""
+    for attempt in range(MERGEABLE_READS):
+        if attempt:
+            time.sleep(MERGEABLE_WAIT_SECONDS)
+        pull = get(f"repos/{repo}/pulls/{number}")
+        if pull["state"] == "closed" or pull["draft"] or pull["mergeable"] is not None:
+            break
+    return pull
 
 
 def check_pr(repo, number, seen):
     """(events, still open) of one PR now."""
-    base = f"repos/{repo}/pulls/{number}"
-    pull = gh(base)
+    por.STARTED = time.time()  # Its time limit is per process; here each PR gets one.
+    pull = read_pull(repo, number)
     if pull["state"] == "closed":
         what = "merged" if pull["merged"] else "closed"
         return [(what, what)], False
     if pull["draft"]:
-        # Remembered so that leaving draft shows up as an event.
+        # Remembered so that leaving draft shows up as an event, each time.
         seen.add(f"{number} draft")
+        seen.discard(f"{number} ready")
         return [], True
-    events = [("ready", "ready")] if f"{number} draft" in seen else []
-    sha = pull["head"]["sha"]
-    events += open_feedback(
-        run([sys.executable, "-I", str(OPEN_REVIEWS), str(number), "-R", repo], 300, ok=(0, 1))
-    )
-    events += answered_again(gh_pages(f"{base}/comments"), login(pull["user"]))
-    events += approvals(gh_pages(f"{base}/reviews"))
-    events += ci_failures(gh_pages(f"repos/{repo}/commits/{sha}/check-runs", "check_runs"), sha)
-    # GitHub leaves mergeable null while it computes; the next check reads it.
+
+    base = f"repos/{repo}/pulls/{number}"
+    author, sha = por.login(pull["user"]), pull["head"]["sha"]
+    reviews = por.gh_pages(f"{base}/reviews")
+    latest = verdicts(reviews)
+    runs = latest_runs(por.gh_pages(f"repos/{repo}/commits/{sha}/check-runs"))
+    statuses = get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
+    summary_open = any(item.startswith("bot summary (") for item in por.open_items(repo, number)[1])
+
+    blockers = thread_events(por.review_threads(repo, number), por.gh_pages(f"{base}/comments"), author)
+    blockers += conversation_events(por.gh_pages(f"repos/{repo}/issues/{number}/comments"), reviews, author, summary_open)
+    blockers += ci_events(runs, statuses)
+    conflict = f"X{sha[:7]}:{pull['base']['ref']}"
     if pull["mergeable"] is False:
-        events.append((f"X{sha[:7]}", f"conflict with {pull['base']['ref']}"))
+        blockers.append((conflict, f"conflict with {pull['base']['ref']}"))
+    elif pull["mergeable"]:
+        seen.discard(f"{number} {conflict}")
+
+    events = [("ready", "ready")] if f"{number} draft" in seen else []
+    events += blockers + verdict_events(latest)
+    if looks_mergeable(pull, latest, runs, statuses, blockers):
+        # Not keyed by the base: on a busy base it would wake the session at every check.
+        events.append((f"M{sha[:7]}", "looks mergeable"))
     return events, True
 
 
@@ -180,17 +214,29 @@ def session_pid():
     return int(out) if out else os.getppid()
 
 
+def wait(seconds, owner_pid):
+    """In short naps, so the watch ends soon after its session does. False = the session is gone."""
+    end = time.time() + seconds
+    while time.time() < end:
+        time.sleep(NAP_SECONDS)
+        if not alive(owner_pid):
+            return False
+    return True
+
+
 def main():
     args = sys.argv[1:]
+    fresh = "--fresh" in args
+    args = [a for a in args if a != "--fresh"]
     if len(args) < 2 or args[0].count("/") != 1 or not all(a.isdigit() for a in args[1:]):
-        print("usage: watch-prs.py OWNER/REPO PR [PR ...]", file=sys.stderr)
+        print("usage: watch-prs.py [--fresh] OWNER/REPO PR [PR ...]", file=sys.stderr)
         return 2
     repo, numbers = args[0], args[1:]
     owner_pid = session_pid()
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "no-session")
     state = pathlib.Path.home() / ".cache/watch-prs" / f"{session}-{repo.replace('/', '-')}"
     state.parent.mkdir(parents=True, exist_ok=True)
-    seen = set(state.read_text(encoding="utf-8").splitlines()) if state.exists() else set()
+    seen = set(state.read_text(encoding="utf-8").splitlines()) if state.exists() and not fresh else set()
 
     failures = 0
     while True:
@@ -198,27 +244,25 @@ def main():
         for number in numbers:
             try:
                 events, still_open = check_pr(repo, number, seen)
-            except (LookupFailed, ValueError) as e:
-                errors.append(f"{number} {e}")
+            except (por.GhError, ValueError) as e:
+                errors.append(f"{number} LOOKUP_ERROR {e}")
                 remaining.append(number)
                 continue
             if still_open:
                 remaining.append(number)
             lines += new_events(number, events, seen)
         state.write_text("".join(f"{s}\n" for s in sorted(seen)), encoding="utf-8")
+        ending = f"REMAINING {' '.join(remaining)}" if remaining else "ALL_CLOSED"
         if lines or not remaining:
-            print("\n".join(lines + [f"REMAINING {' '.join(remaining)}" if remaining else "ALL_CLOSED"]))
+            print("\n".join(lines + errors + [ending]))
             return 0
-        failures = failures + 1 if errors else 0
-        if failures >= MAX_FAILURES:
-            print("LOOKUP_FAILED\n" + "\n".join(errors))
+        if errors and (failures == len(RETRY_SECONDS) or any(h in e for h in HOPELESS for e in errors)):
+            print("\n".join(errors + [ending]))
             return 3
-        # In short sleeps, so the watch ends soon after its session does.
-        end = time.time() + INTERVAL_SECONDS
-        while time.time() < end:
-            time.sleep(60)
-            if not alive(owner_pid):
-                return 4
+        pause = RETRY_SECONDS[failures] if errors else INTERVAL_SECONDS
+        failures = failures + 1 if errors else 0
+        if not wait(pause, owner_pid):
+            return 4
 
 
 if __name__ == "__main__":

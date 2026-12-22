@@ -1,6 +1,10 @@
 """Run: python3 -m unittest discover -s claude/skills/watch-prs/scripts"""
+import contextlib
 import importlib.util
+import io
 import pathlib
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -13,78 +17,199 @@ ANN = {"login": "ann", "type": "User"}
 BOT = {"login": "bot", "type": "Bot"}
 
 
-def comment(id, user, body, reply_to=None):
-    return {"id": id, "user": user, "body": body, "path": "a.ts", "in_reply_to_id": reply_to}
+def note(id, user, body, at="", state=None):
+    return {"id": id, "user": user, "body": body, "created_at": at, "submitted_at": at, "state": state}
 
 
-class OpenFeedback(unittest.TestCase):
-    def test_no_items(self):
-        self.assertEqual(wp.open_feedback("https://x/pull/1: no open review feedback\n"), [])
-
-    def test_same_key_when_only_the_line_or_answered_count_moves(self):
-        out = "u: 2 open\n  - inline a.ts:{} (ann) why?\n  - bot summary (bot) reports 3 finding(s) in all, {} answered inline: x\n"
-        first, second = wp.open_feedback(out.format(5, 0)), wp.open_feedback(out.format("None", 2))
-        self.assertEqual([k for k, _ in first], [k for k, _ in second])
-        self.assertEqual(first[0][1], "open: inline a.ts:5 (ann) why?")
-
-    def test_other_text_or_file_is_another_key(self):
-        out = "u\n  - inline a.ts:5 (ann) why?\n  - inline a.ts:5 (ann) how?\n  - inline b.ts:5 (ann) why?\n"
-        self.assertEqual(len({k for k, _ in wp.open_feedback(out)}), 3)
+def run(id, name="test", conclusion="success", status="completed", at="1", app=1):
+    return {"id": id, "name": name, "conclusion": conclusion, "status": status, "started_at": at, "app": {"id": app}, "html_url": "u"}
 
 
-class AnsweredAgain(unittest.TestCase):
-    def test_person_has_the_last_word(self):
-        thread = [comment(1, ANN, "why?"), comment(2, ME, "because", 1), comment(3, ANN, "not sure", 1)]
-        self.assertEqual(wp.answered_again(thread, "me"), [("T3", "reply: ann on a.ts: not sure")])
-
-    def test_quiet_when_nothing_is_asked(self):
-        for name, thread in {
-            "author last": [comment(1, ANN, "why?"), comment(2, ME, "because", 1)],
-            "never answered": [comment(1, ANN, "why?"), comment(2, ANN, "hello?", 1)],
-            "bot last": [comment(1, ME, "note"), comment(2, BOT, "ok", 1)],
-            "thanks": [comment(1, ANN, "why?"), comment(2, ME, "because", 1), comment(3, ANN, "Thanks! 🙏", 1)],
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(wp.answered_again(thread, "me"), [])
+def status(id, state, context="deploy"):
+    return {"id": id, "state": state, "context": context, "target_url": None}
 
 
-class Others(unittest.TestCase):
-    def test_only_approvals(self):
-        reviews = [{"id": 1, "user": ANN, "state": "APPROVED"}, {"id": 2, "user": ANN, "state": "DISMISSED"}]
-        self.assertEqual(wp.approvals(reviews), [("A1", "approved by ann")])
+def keys(events):
+    return [k for k, _ in events]
 
-    def test_only_failed_checks(self):
-        runs = [{"name": "t", "conclusion": c} for c in ("success", "skipped", "cancelled", None)]
-        self.assertEqual(wp.ci_failures(runs + [{"name": "bad", "conclusion": "failure"}], "abcdef1234"), [("Fabcdef1:bad", "ci failed: bad")])
 
-    def test_an_event_is_printed_once(self):
-        seen = set()
-        self.assertEqual(wp.new_events("7", [("A1", "approved by ann")], seen), ["7 approved by ann"])
-        self.assertEqual(wp.new_events("7", [("A1", "approved by ann")], seen), [])
-        self.assertEqual(wp.new_events("8", [("A1", "approved by ann")], seen), ["8 approved by ann"])
+class Threads(unittest.TestCase):
+    def events(self, *comments, resolved=False):
+        return wp.thread_events([(resolved, "a.ts", 5, [c["id"] for c in comments])], list(comments), "me")
+
+    def test_text(self):
+        self.assertEqual(self.events(note(1, ANN, "why?")), [("T1", "thread: a.ts:5 (ann) why?")])
+
+    def test_only_what_came_after_the_author(self):
+        thread = [note(1, ANN, "why?"), note(2, ME, "because"), note(3, ANN, "??"), note(4, BOT, "still broken"), note(5, ANN, "Thanks!")]
+        self.assertEqual(keys(self.events(*thread)), ["T3", "T4"])
+        self.assertEqual(self.events(*thread[:2]), [])
+
+    def test_same_text_twice_is_two_events(self):
+        self.assertEqual(keys(self.events(note(1, ANN, "ditto"), note(2, ANN, "ditto"))), ["T1", "T2"])
+
+    def test_resolved(self):
+        self.assertEqual(self.events(note(1, ANN, "why?"), resolved=True), [])
+        self.assertEqual(self.events(note(1, ANN, "why?"), note(2, ME, "x"), note(3, BOT, "ok"), resolved=True), [])
+        self.assertEqual(keys(self.events(note(1, ANN, "why?"), note(2, ME, "x"), note(3, ANN, "still"), resolved=True)), ["T3"])
+
+
+class Conversation(unittest.TestCase):
+    def test_people_after_the_author(self):
+        comments = [note(1, ANN, "old", "1"), note(2, ME, "reply", "2"), note(3, ANN, "new", "3"), note(4, ANN, "LGTM!", "4")]
+        reviews = [note(5, ANN, "body", "5", "COMMENTED"), note(6, ANN, "", "6", "COMMENTED"), note(7, ANN, "nice", "7", "APPROVED")]
+        self.assertEqual(wp.conversation_events(comments, reviews, "me", False), [("C3", "comment: (ann) new"), ("R5", "comment: (ann) body")])
+
+    def test_an_empty_review_of_the_author_answers_nothing(self):
+        self.assertEqual(keys(wp.conversation_events([note(1, ANN, "q", "1")], [note(2, ME, "", "2", "COMMENTED")], "me", False)), ["C1"])
+
+    def test_bot_summary_only_with_uncovered_findings(self):
+        found, none = note(1, BOT, "2 findings", "1"), note(2, BOT, "0 findings", "2")
+        chatter = note(3, BOT, "deployed", "3")
+        self.assertEqual(wp.conversation_events([found, none, chatter], [], "me", True), [("C1", "bot summary: (bot) 2 findings")])
+        self.assertEqual(wp.conversation_events([found], [], "me", False), [])
+
+
+class Verdicts(unittest.TestCase):
+    def test_latest_per_person(self):
+        reviews = [note(3, ANN, "", "3", "CHANGES_REQUESTED"), note(1, ANN, "", "1", "APPROVED"), note(4, ANN, "", "4", "COMMENTED"),
+                   note(5, BOT, "", "5", "APPROVED"), note(6, {"login": "bob", "type": "User"}, "", "2", "APPROVED"), note(7, ANN, "", None, "PENDING")]
+        self.assertEqual(sorted(wp.verdict_events(wp.verdicts(reviews))), [("V3", "changes requested by ann"), ("V6", "approved by bob")])
+
+    def test_dismissed_is_quiet(self):
+        reviews = [note(1, ANN, "", "1", "APPROVED"), note(2, ANN, "", "2", "DISMISSED")]
+        self.assertEqual(wp.verdict_events(wp.verdicts(reviews)), [])
+
+
+class Ci(unittest.TestCase):
+    def test_newest_run_per_app_and_name(self):
+        runs = [run(2, at="2"), run(1, conclusion="failure", at="1"), run(3, conclusion="failure", at="1", app=2)]
+        self.assertEqual(sorted(r["id"] for r in wp.latest_runs(runs)), [2, 3])
+
+    def test_failures(self):
+        runs = [run(1, conclusion=c) for c in ("success", "skipped", "cancelled", None)] + [run(9, "bad", "failure")]
+        statuses = [status(1, "success"), status(2, "failure"), status(3, "error"), status(4, "pending")]
+        self.assertEqual(wp.ci_events(runs, statuses), [("F9", "ci failed: bad u"), ("S2", "ci failed: deploy"), ("S3", "ci failed: deploy")])
+
+
+class Mergeable(unittest.TestCase):
+    def ok(self, state="clean", verdicts=("APPROVED",), runs=(run(1),), statuses=(status(1, "success"),), blockers=()):
+        latest = {str(i): {"state": v} for i, v in enumerate(verdicts)}
+        return wp.looks_mergeable({"mergeable_state": state}, latest, runs, statuses, blockers)
+
+    def test_each_condition(self):
+        for state in ("clean", "has_hooks", "behind"):
+            self.assertTrue(self.ok(state))
+        self.assertFalse(self.ok("blocked"))
+        self.assertFalse(self.ok(verdicts=()))
+        self.assertFalse(self.ok(verdicts=("APPROVED", "CHANGES_REQUESTED")))
+        self.assertFalse(self.ok(runs=[run(1, status="in_progress")]))
+        self.assertFalse(self.ok(statuses=[status(1, "pending")]))
+        self.assertFalse(self.ok(blockers=[("T1", "x")]))
 
 
 class CheckPr(unittest.TestCase):
-    def check(self, seen, **pull):
-        pull = {"state": "open", "merged": False, "draft": False, "mergeable": True, "user": ME,
+    def check(self, seen, reviews=(), items=(), comments=(), **pull):
+        pull = {"state": "open", "merged": False, "draft": False, "mergeable": True, "mergeable_state": "clean", "user": ME,
                 "head": {"sha": "abcdef1234"}, "base": {"ref": "main"}, **pull}
-        with mock.patch.object(wp, "gh", return_value=pull), mock.patch.object(wp, "gh_pages", return_value=[]), \
-                mock.patch.object(wp, "run", return_value=""):
+        pages = {"repos/o/r/pulls/7/reviews": reviews, "repos/o/r/issues/7/comments": comments,
+                 "repos/o/r/commits/abcdef1234/check-runs": [run(1)], "repos/o/r/pulls/7/comments": []}
+        with mock.patch.object(wp, "read_pull", return_value=pull), mock.patch.object(wp, "get", return_value={"statuses": []}), \
+                mock.patch.object(wp.por, "gh_pages", side_effect=lambda p: list(pages[p])), \
+                mock.patch.object(wp.por, "open_items", return_value=("url", list(items))), \
+                mock.patch.object(wp.por, "review_threads", return_value=[]):
             return wp.check_pr("o/r", "7", seen)
 
     def test_closed(self):
         self.assertEqual(self.check(set(), state="closed", merged=True), ([("merged", "merged")], False))
         self.assertEqual(self.check(set(), state="closed"), ([("closed", "closed")], False))
 
-    def test_draft_is_quiet_and_then_ready(self):
-        seen = set()
+    def test_each_time_it_leaves_draft(self):
+        seen = {"7 ready"}
         self.assertEqual(self.check(seen, draft=True, mergeable=False), ([], True))
+        self.assertEqual(seen, {"7 draft"})
         self.assertEqual(self.check(seen), ([("ready", "ready")], True))
         self.assertEqual(self.check(set()), ([], True))
 
-    def test_conflict_only_when_github_says_so(self):
-        self.assertEqual(self.check(set(), mergeable=False), ([("Xabcdef1", "conflict with main")], True))
-        self.assertEqual(self.check(set(), mergeable=None), ([], True))
+    def test_conflict_is_forgotten_only_once_it_clears(self):
+        seen = {"7 Xabcdef1:main"}
+        self.assertEqual(self.check(seen, mergeable=False), ([("Xabcdef1:main", "conflict with main")], True))
+        self.check(seen, mergeable=None)
+        self.assertEqual(seen, {"7 Xabcdef1:main"})
+        self.check(seen)
+        self.assertEqual(seen, set())
+
+    def test_approved_and_mergeable(self):
+        reviews = [note(1, ANN, "", "1", "APPROVED")]
+        self.assertEqual(self.check(set(), reviews)[0], [("V1", "approved by ann"), ("Mabcdef1", "looks mergeable")])
+        self.assertEqual(self.check(set(), reviews, comments=[note(2, ANN, "wait", "2")])[0], [("C2", "comment: (ann) wait"), ("V1", "approved by ann")])
+
+    def test_bot_summary_needs_an_open_item(self):
+        summary = [note(2, BOT, "1 findings", "2")]
+        self.assertEqual(self.check(set(), comments=summary, items=["inline a.ts:1 (bot) x"])[0], [])
+        self.assertEqual(keys(self.check(set(), comments=summary, items=["bot summary (bot) reports 1"])[0]), ["C2"])
+
+
+class ReadPull(unittest.TestCase):
+    def test_waits_for_mergeable(self):
+        def pulls(*values):
+            return [{"state": "open", "draft": False, "mergeable": v} for v in values]
+        with mock.patch.object(wp.time, "sleep"), mock.patch.object(wp, "get", side_effect=pulls(None, None, False)):
+            self.assertIs(wp.read_pull("o/r", "7")["mergeable"], False)
+        with mock.patch.object(wp.time, "sleep"), mock.patch.object(wp, "get", side_effect=pulls(*[None] * 4)) as get:
+            self.assertIsNone(wp.read_pull("o/r", "7")["mergeable"])
+            self.assertEqual(get.call_count, 4)
+
+
+class Main(unittest.TestCase):
+    def main(self, checks, *args, waits=True, home=None):
+        """(exit code, printed lines, the pauses)."""
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(wp.pathlib.Path, "home", return_value=pathlib.Path(home or tmp)), \
+                mock.patch.dict(wp.os.environ, {"CLAUDE_CODE_SESSION_ID": "s"}), mock.patch.object(wp, "session_pid", return_value=42), \
+                mock.patch.object(wp, "check_pr", side_effect=checks), mock.patch.object(wp, "wait", return_value=waits) as wait, \
+                mock.patch.object(sys, "argv", ["x", *args]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            code = wp.main()
+        self.assertTrue(all(c.args[1] == 42 for c in wait.call_args_list))
+        return code, out.getvalue().splitlines(), [c.args[0] for c in wait.call_args_list]
+
+    def test_waits_until_something_new(self):
+        quiet, event = ([], True), ([("V1", "approved by ann")], True)
+        self.assertEqual(self.main([quiet, quiet, event, quiet], "o/r", "7", "8"), (0, ["7 approved by ann", "REMAINING 7 8"], [1800]))
+
+    def test_all_closed(self):
+        self.assertEqual(self.main([([("merged", "merged")], False)], "o/r", "7"), (0, ["7 merged", "ALL_CLOSED"], []))
+
+    def test_printed_once_unless_fresh(self):
+        event = ([("V1", "approved by ann")], True)
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(self.main([event], "o/r", "7", home=home)[0], 0)
+            self.assertEqual(self.main([event], "o/r", "7", home=home, waits=False), (4, [], [1800]))
+            self.assertEqual(self.main([event], "--fresh", "o/r", "7", home=home)[1], ["7 approved by ann", "REMAINING 7"])
+
+    def test_retries_then_gives_up(self):
+        boom = wp.por.GhError("HTTP 502")
+        self.assertEqual(self.main([boom] * 4, "o/r", "7"), (3, ["7 LOOKUP_ERROR HTTP 502", "REMAINING 7"], [60, 300, 1800]))
+        self.assertEqual(self.main([boom, ([], True), boom, ([("a", "b")], True)], "o/r", "7")[2], [60, 1800, 60])
+
+    def test_login_problem_is_told_at_once(self):
+        self.assertEqual(self.main([wp.por.GhError("gh api: HTTP 401")], "o/r", "7")[::2], (3, []))
+
+    def test_an_error_is_told_with_the_events(self):
+        got = self.main([wp.por.GhError("x"), ([("a", "b")], True)], "o/r", "7", "8")
+        self.assertEqual(got, (0, ["8 b", "7 LOOKUP_ERROR x", "REMAINING 7 8"], []))
+
+    def test_bad_arguments(self):
+        for args in (["o/r"], ["r", "7"], ["o/r", "x"], []):
+            self.assertEqual(self.main([], *args)[0], 2)
+
+
+class Wait(unittest.TestCase):
+    def test_ends_with_the_session(self):
+        with mock.patch.object(wp.time, "sleep"), mock.patch.object(wp, "alive", return_value=False):
+            self.assertFalse(wp.wait(60, 1))
+        with mock.patch.object(wp.time, "sleep"), mock.patch.object(wp, "alive", return_value=True), mock.patch.object(wp.time, "time", side_effect=[0, 0, 59, 60]):
+            self.assertTrue(wp.wait(60, 1))
 
 
 if __name__ == "__main__":
