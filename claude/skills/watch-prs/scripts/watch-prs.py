@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Wait until something new needs attention on the given PRs, print it, and exit.
 
-Usage: watch-prs.py [--fresh] OWNER/REPO PR [PR ...]
+Usage: watch-prs.py [--fresh] [--no-approval] OWNER/REPO PR [PR ...]
 
 Meant for Bash run_in_background: the exit wakes the session, so a quiet check costs
 the session nothing. Checks right away, then every INTERVAL_SECONDS.
@@ -13,7 +13,7 @@ Prints one line per new event, "<PR> <what>":
   approved by / changes requested by ...   a person's latest verdict
   ci failed: ...
   conflict with <base>
-  looks mergeable            approved, checks done, nothing above left
+  looks mergeable            GitHub would let it merge; told again when the open comments change
   merged | closed
   LOOKUP_ERROR ...           this PR could not be read
 then "REMAINING <numbers>", the PRs still open, or "ALL_CLOSED".
@@ -21,11 +21,13 @@ then "REMAINING <numbers>", the PRs still open, or "ALL_CLOSED".
 An event is printed once per session (the seen file is keyed by the session id), so
 feedback left waiting for the user does not wake the session again. --fresh forgets
 what was printed: a session that was closed before it handled an event sees it again.
+--no-approval is for a repository that merges without an approval.
 
 Exit status: 0 = events printed, 2 = bad arguments, 3 = GitHub could not be read
 (at once for a login or address problem, else after RETRY_SECONDS ran out),
 4 = the session that started it is gone.
 """
+import hashlib
 import importlib.util
 import json
 import os
@@ -54,6 +56,10 @@ def short(body):
     return " ".join((body or "").split())[:120]
 
 
+def digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
 def is_thanks(body):
     return por.ACK.fullmatch(body or "") is not None
 
@@ -76,19 +82,21 @@ def thread_events(threads, comments, author):
 def conversation_events(comments, reviews, author, summary_open):
     """Comments and review bodies on the PR itself after the author's last one there."""
     rows = [("C", c, c["created_at"]) for c in comments]
-    rows += [("R", r, r["submitted_at"]) for r in reviews if r["state"] in ("COMMENTED", "CHANGES_REQUESTED")]
+    rows += [("R", r, r["submitted_at"]) for r in reviews if r["state"] in ("COMMENTED", "CHANGES_REQUESTED", "DISMISSED")]
     rows = sorted((r for r in rows if (r[1]["body"] or "").strip()), key=lambda r: r[2])
     mine = [i for i, (_, row, _) in enumerate(rows) if por.login(row["user"]) == author]
-    events = []
+    events, summaries = [], {}
     for kind, row, _ in rows[mine[-1] + 1 if mine else 0:]:
         who, body = por.login(row["user"]), row["body"]
         if por.is_bot(row["user"]):
             found = por.finding_count(body)
-            if summary_open and found and found[1]:
-                events.append((f"{kind}{row['id']}", f"bot summary: ({who}) {short(body)}"))
+            if summary_open and found:
+                # Some bots edit one summary in place, so the text is part of the key.
+                key = f"{kind}{row['id']}:{digest(body)}"
+                summaries[who, found[0]] = (found[1], (key, f"bot summary: ({who}) {short(body)}"))
         elif not is_thanks(body):
             events.append((f"{kind}{row['id']}", f"comment: ({who}) {short(body)}"))
-    return events
+    return events + [event for count, event in summaries.values() if count]
 
 
 def verdicts(reviews):
@@ -106,10 +114,11 @@ def verdict_events(latest):
 
 
 def latest_runs(runs):
-    """A rerun or a relabel leaves the old run in the list; only the newest per app and name counts."""
+    """A rerun replaces the old run of the same workflow run. Two workflows can have a job of the
+    same name, so the suite is part of the key."""
     latest = {}
-    for r in sorted(runs, key=lambda r: r["started_at"] or ""):
-        latest[((r["app"] or {}).get("id"), r["name"])] = r
+    for r in sorted(runs, key=lambda r: r["id"]):
+        latest[r["check_suite"]["id"], r["name"]] = r
     return list(latest.values())
 
 
@@ -122,14 +131,15 @@ def ci_events(runs, statuses):
     ]
 
 
-def looks_mergeable(pull, latest, runs, statuses, blockers):
+def looks_mergeable(pull, latest, runs, statuses, need_approval):
+    """A hint to run pr-to-merge, which makes the real decision. Open comments do not stop it:
+    pr-to-merge tells an acknowledgement from a question."""
     states = {r["state"] for r in latest.values()}
     return (
-        "APPROVED" in states
+        ("APPROVED" in states or not need_approval)
         and "CHANGES_REQUESTED" not in states
-        and not blockers
         and all(r["status"] == "completed" for r in runs)
-        and all(s["state"] == "success" for s in statuses)
+        and all(s["state"] != "pending" for s in statuses)
         and pull["mergeable_state"] in ("clean", "has_hooks", "behind")
     )
 
@@ -149,7 +159,7 @@ def read_pull(repo, number):
     return pull
 
 
-def check_pr(repo, number, seen):
+def check_pr(repo, number, seen, need_approval):
     """(events, still open) of one PR now."""
     por.STARTED = time.time()  # Its time limit is per process; here each PR gets one.
     pull = read_pull(repo, number)
@@ -170,20 +180,20 @@ def check_pr(repo, number, seen):
     statuses = get(f"repos/{repo}/commits/{sha}/status?per_page=100")["statuses"]
     summary_open = any(item.startswith("bot summary (") for item in por.open_items(repo, number)[1])
 
-    blockers = thread_events(por.review_threads(repo, number), por.gh_pages(f"{base}/comments"), author)
-    blockers += conversation_events(por.gh_pages(f"repos/{repo}/issues/{number}/comments"), reviews, author, summary_open)
-    blockers += ci_events(runs, statuses)
+    talk = thread_events(por.review_threads(repo, number), por.gh_pages(f"{base}/comments"), author)
+    talk += conversation_events(por.gh_pages(f"repos/{repo}/issues/{number}/comments"), reviews, author, summary_open)
+    events = [("ready", "ready")] if f"{number} draft" in seen else []
+    events += talk + ci_events(runs, statuses) + verdict_events(latest)
     conflict = f"X{sha[:7]}:{pull['base']['ref']}"
     if pull["mergeable"] is False:
-        blockers.append((conflict, f"conflict with {pull['base']['ref']}"))
+        events.append((conflict, f"conflict with {pull['base']['ref']}"))
     elif pull["mergeable"]:
         seen.discard(f"{number} {conflict}")
-
-    events = [("ready", "ready")] if f"{number} draft" in seen else []
-    events += blockers + verdict_events(latest)
-    if looks_mergeable(pull, latest, runs, statuses, blockers):
-        # Not keyed by the base: on a busy base it would wake the session at every check.
-        events.append((f"M{sha[:7]}", "looks mergeable"))
+    if looks_mergeable(pull, latest, runs, statuses, need_approval):
+        # The key changes when a comment is answered, and when CI registers after a push.
+        # It leaves out the base: on a busy base it would wake the session at every check.
+        situation = digest(" ".join([str(bool(runs or statuses)), *sorted(key for key, _ in talk)]))
+        events.append((f"M{sha[:7]}:{situation}", "looks mergeable"))
     return events, True
 
 
@@ -226,24 +236,24 @@ def wait(seconds, owner_pid):
 
 def main():
     args = sys.argv[1:]
-    fresh = "--fresh" in args
-    args = [a for a in args if a != "--fresh"]
-    if len(args) < 2 or args[0].count("/") != 1 or not all(a.isdigit() for a in args[1:]):
-        print("usage: watch-prs.py [--fresh] OWNER/REPO PR [PR ...]", file=sys.stderr)
+    flags = {a for a in args if a.startswith("--")}
+    args = [a for a in args if a not in flags]
+    if flags - {"--fresh", "--no-approval"} or len(args) < 2 or args[0].count("/") != 1 or not all(a.isdigit() for a in args[1:]):
+        print("usage: watch-prs.py [--fresh] [--no-approval] OWNER/REPO PR [PR ...]", file=sys.stderr)
         return 2
     repo, numbers = args[0], args[1:]
     owner_pid = session_pid()
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "no-session")
     state = pathlib.Path.home() / ".cache/watch-prs" / f"{session}-{repo.replace('/', '-')}"
     state.parent.mkdir(parents=True, exist_ok=True)
-    seen = set(state.read_text(encoding="utf-8").splitlines()) if state.exists() and not fresh else set()
+    seen = set(state.read_text(encoding="utf-8").splitlines()) if state.exists() and "--fresh" not in flags else set()
 
     failures = 0
     while True:
         lines, remaining, errors = [], [], []
         for number in numbers:
             try:
-                events, still_open = check_pr(repo, number, seen)
+                events, still_open = check_pr(repo, number, seen, "--no-approval" not in flags)
             except (por.GhError, ValueError) as e:
                 errors.append(f"{number} LOOKUP_ERROR {e}")
                 remaining.append(number)
