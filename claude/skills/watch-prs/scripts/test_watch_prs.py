@@ -326,7 +326,7 @@ class Tab(unittest.TestCase):
             wp.mark_tab(on)
         self.assertIn(calls.call_count, (0, 2, 3))
         if calls.call_count:
-            self.assertEqual(calls.call_args_list[1].args, ("window", "inspect", "w1", "--json"))
+            self.assertEqual([c.args for c in calls.call_args_list[:2]], [("whoami", "--json"), ("window", "inspect", "w1", "--json")])
         return calls.call_args.args if calls.call_count == 3 else None
 
     def test_only_the_mark_changes(self):
@@ -341,12 +341,25 @@ class Tab(unittest.TestCase):
         rex.assert_not_called()
 
     def test_a_rex_failure_does_not_stop_the_watch(self):
-        for error in (FileNotFoundError(), subprocess.CalledProcessError(1, "rex"), subprocess.TimeoutExpired("rex", 5)):
+        for error in (FileNotFoundError(), subprocess.CalledProcessError(1, "rex"), subprocess.TimeoutExpired("rex", 5), lambda *_: "[]",
+                      ['{"window_id": "w1"}', '{"label": null}']):
             with mock.patch.dict(wp.os.environ, {"REX_BLOCK": "b"}), mock.patch.object(wp, "rex", side_effect=error):
                 wp.mark_tab(True)
 
+    def test_the_marked_tab_is_unmarked_after_the_pane_moved(self):
+        with mock.patch.dict(wp.os.environ, {"REX_BLOCK": "b"}), mock.patch.object(wp, "rex", return_value='{"label": "👀 a"}') as rex:
+            self.assertEqual(wp.mark_tab(False, "w1"), "w1")
+        self.assertEqual([c.args for c in rex.call_args_list], [("window", "inspect", "w1", "--json"), ("window", "rename", "w1", "a")])
+
+    def test_the_command(self):
+        with mock.patch.object(wp.subprocess, "run") as run:
+            self.assertIs(wp.rex("whoami", "--json"), run.return_value.stdout)
+        run.assert_called_once_with(["rex", "whoami", "--json"], capture_output=True, text=True, timeout=5, check=True)
+
     def marks(self, main):
-        with mock.patch.object(wp, "mark_tab") as mark, mock.patch.object(wp, "main", side_effect=main):
+        order = mock.Mock()
+        order.mark.return_value = "w1"
+        with mock.patch.object(wp, "mark_tab", order.mark), mock.patch.object(wp.sys, "stdout", order.stdout), mock.patch.object(wp, "main", side_effect=main):
             old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
             try:
                 result = wp.run()
@@ -355,12 +368,13 @@ class Tab(unittest.TestCase):
             finally:
                 for s, handler in old.items():
                     signal.signal(s, handler)
-        return result, [c.args[0] for c in mark.call_args_list]
+        self.assertEqual(order.mock_calls, [mock.call.mark(True), mock.call.stdout.flush(), mock.call.mark(False, "w1")])
+        return result
 
     def test_the_mark_goes_however_the_watch_ends(self):
-        self.assertEqual(self.marks([3]), (3, [True, False]))
-        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGTERM)), ("exit 143", [True, False]))
-        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGHUP)), ("exit 129", [True, False]))
+        self.assertEqual(self.marks([3]), 3)
+        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGTERM)), "exit 143")
+        self.assertEqual(self.marks(lambda: signal.raise_signal(signal.SIGHUP)), "exit 129")
 
 
 class Wait(unittest.TestCase):
