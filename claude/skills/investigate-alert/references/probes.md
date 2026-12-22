@@ -53,7 +53,7 @@ grep -rnE --exclude-dir={node_modules,.git,dist,.next} '(org|project)[[:space:]]
 **2. 環境名** — `environment:production` は決め打ちできない（実測例: `production` / `vercel-production` / `prd` / `prod`）。実際に届いている値を取る:
 
 ```text
-search_events(organizationSlug=<org>, projectSlug=<project>, dataset='errors',
+search_errors(organizationSlug=<org>, projectSlug=<project>,
   fields=['environment','count()'], sort='-count()', period='24h', limit=20)
 ```
 
