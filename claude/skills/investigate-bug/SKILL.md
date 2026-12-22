@@ -2,7 +2,7 @@
 name: investigate-bug
 description: 1件のユーザー報告から不具合を切り分ける。問い合わせ・CSエスカレーション・QA起票・特定ユーザーの不具合報告を受け取ったとき、またはそのスクリーンショットや転記を貼られたときに使う
 user-invocable: true
-allowed-tools: Agent, Skill, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, mcp__redash-ab__*, mcp__plugin_slack_slack__*
+allowed-tools: Agent, Skill, AskUserQuestion, Read, Grep, Glob, Bash, WebFetch, mcp__redash-ab__get_*, mcp__redash-ab__list_*, mcp__redash-ab__execute_*, mcp__plugin_slack_slack__slack_read_*, mcp__plugin_slack_slack__slack_search_*
 ---
 
 **1件のユーザー報告の切り分け。** 原因クラスの特定と、担当チームに引き渡せる根拠の提示まで。修正は含まない。
