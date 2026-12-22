@@ -213,8 +213,9 @@ def check_pr(repo, number, seen, need_approval):
         # Only the last situation is remembered, so coming back to an earlier one is news.
         seen -= told - {f"{number} {key}"}
         events.append((key, "looks mergeable"))
-    elif ci_events(runs, statuses):
-        # Green again after a failure is news too.
+    elif pull["mergeable_state"] in ("unstable", "blocked") and ci_events(runs, statuses):
+        # Green again after a failure is news too. GitHub's state is asked as well, because a
+        # clean PR can still list an old failure while its state is briefly unknown.
         seen -= told
     return events, True
 
