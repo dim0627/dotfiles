@@ -18,7 +18,7 @@ user-invocable: true
 
 create-pr と pr-to-merge は、PR の URL を渡して呼ぶ。この道では、ユーザーに何も聞かずに最後まで進める。直せないと分かった時点で、何もしないか1行返して終える（呼び出し元はその先を続ける）。
 
-a. shu・Linear MCP・`agent-browser` のどれかが無い環境なら、何もせずに終える
+a. クラウドのセッションか、Linear MCP・`agent-browser` のどちらかが無い環境なら、何もせずに終える
 b. チケットの ID を取る。PR のタイトルにある `<英字>-<数字>:` の形（例: `ABC-123:`。ID の直後にコロン）、無ければブランチ名の先頭の `<英字>-<数字>` の形（例: `abc-123`）を、大文字にして使う。どちらにも無いか、`RetrieveEntities` で見つからなければ、何もせずに終える
 c. そのチケットの `parentIssue`（`RetrieveEntities` で選ぶ）をたどり、2段上まで親の本文を読む。本文に `*-order-v<N>.png` の画像がある最初の親を、この回の親にする
 d. 2段上までに図が無ければ、何もせずに終える。図を新しく作るのは、ユーザーが親を名指しして頼んだときだけ
@@ -26,11 +26,11 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 
 呼び出し元の PR は、Linear の `pullRequests` にまだ出ていなくても（作った直後は連携が遅れる）、b のチケットの PR として図に載せる。
 
-`<name>` は図の名前。本文の今の図のファイル名 `<name>-order-v<N>.png` から取る（例: `user-settings`）。本文に図が無い初回は、親チケットの題から短い英語の kebab-case で決める。`<name>` は Linear に上げる画像の名前にだけ使う。手元と shu の HTML・PNG は、前回のファイル名をそのまま使う（初回は `<name>-order.html`）。
+`<name>` は図の名前。本文の今の図のファイル名 `<name>-order-v<N>.png` から取る（例: `user-settings`）。本文に図が無い初回は、親チケットの題から短い英語の kebab-case で決める。`<name>` は Linear に上げる画像の名前にだけ使う。手元の HTML・PNG は、前回のファイル名をそのまま使う（初回は `<name>-order.html`）。
 
 ## 1. 今の状態を集める
 
-- 親の本文を `RetrieveEntities` で `title`・`description`・`team`・`url` を選んで読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。shu が無い環境なら、図の元の HTML の場所をここでユーザーに聞く。本文に図が無い初回は置き場所を、2回目以降は前回の HTML がある場所を聞く（手順2と手順6で使う）。場所が分からないか、このセッションから読めない場所なら、template から作り直すと伝えて、このセッションから書ける新しい置き場所を聞く（手順6ではそこに置く）
+- 親の本文を `RetrieveEntities` で `title`・`description`・`team`・`url` を選んで読む。本文に図が無い初回は、図を本文の先頭に置く（置き方は手順5。図は読み手が最初に見る今の状態のため）。クラウドのセッションなら、図の元の HTML の場所をここでユーザーに聞く。本文に図が無い初回は置き場所を、2回目以降は前回の HTML がある場所を聞く（手順2と手順6で使う）。場所が分からないか、このセッションから読めない場所なら、template から作り直すと伝えて、このセッションから書ける新しい置き場所を聞く（手順6ではそこに置く）
 - 親の子を `RetrieveEntities` で `subIssues` を選んで引く。孫は子ごとにもう一度引く。この手順の一覧（`subIssues`・`relations`・`pullRequests`・`attachments`）は、どれも `offset` と `limit` を付け、`page.hasMore` が false になるまで読む
 - 子と孫ごとに `RetrieveEntities` で `title`・`status`・`assignee`・`description`・`pullRequests`・`attachments`・`relations` を選んで読む（1回に10件まで）。待つ関係は `relations` の `relationType` で読む。`blocks`（`direction` は `outbound`）ならそのチケットが相手を待たせ、`blockedBy`（`inbound`）なら相手を待っている。`related` は順番を表さないので使わない
 - 親の子でも孫でもなく、親の本文に参考で出てくるチケットを、他チームのチケットと呼ぶ（親自身は入らない）。子と孫は、KMM やデザインなど別の分野の作業でも、他チームに数えない。他チームのチケットも、同じ形で `title`・`status`・`team`・`labels`・`assignee`・`description`・`pullRequests`・`attachments`・`relations` を読む
@@ -66,7 +66,7 @@ e. 下の手順1に入る前に、下の手順2の探し方で前回の HTML が
 
 ## 2. 図の元の HTML を用意する
 
-- 前回の HTML を探す。shu があれば `shu find --ref linear:<親>` でタスクを引き、`shu path <task>` の下の artifacts にある `*-order.html` を、同じファイル名のまま scratchpad にコピーする。shu が無ければ、手順1で聞いた場所から同じようにコピーする
+- 前回の HTML を探す。`~/.local/share/ticket-order-diagram/<親の ID>/`（例: `ABC-10/`）にある `*-order.html` を、同じファイル名のまま scratchpad にコピーする。クラウドのセッションなら、手順1で聞いた場所から同じようにコピーする
 - 見つからなければ [references/template.html](references/template.html) を `<name>-order.html` として scratchpad にコピーする
 - 前回の HTML の描画の部分（「===== 描画 =====」から下と、`<style>`）が template と違えば、template をコピーし、前回の `N`・`E`・`OAS`・`SPLIT` の値だけを写して、前回のファイル名で保存する。template に無い変数（`SIZE`・`HEAD`・`LEGEND` など）は写さない。`SPLIT` が無ければ、手順3の決まりで決める。古い座標は、244 と 148 の間隔に直さなくてよい（近い値を同じ列・同じ行として描画が読み取る）
 
@@ -123,4 +123,4 @@ agent-browser close
 
 ## 6. 元の HTML を残す
 
-shu があれば、手順2で親のタスクが見つからなかったときは、親チケットの URL を `refs` に付けて `shu save` で作る（入力の形は `shu save --help`）。HTML と PNG を手順2・4のファイル名のまま `shu artifact <task> <file> --force` で保存し（前回と同じ名前なので上書きになる）、`shu log` に何を変えたかを1行書く。shu が無い環境（クラウドのセッション）では、手順1で聞いた場所に HTML と PNG を置いて終える。HTML が残らないと、次の回は手順2で template から作り直すことになる。
+HTML と PNG を、手順2・4のファイル名のまま `~/.local/share/ticket-order-diagram/<親の ID>/` に置く（無ければフォルダを作る。前回と同じ名前なので上書きになる）。クラウドのセッションでは、手順1で聞いた場所に HTML と PNG を置いて終える。HTML が残らないと、次の回は手順2で template から作り直すことになる。
