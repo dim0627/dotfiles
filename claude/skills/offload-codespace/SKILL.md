@@ -20,7 +20,7 @@ description: 手元（Mac）で数分かかるコマンド（全体の型チェ�
 gh codespace list -R <owner>/<repo> --json name,displayName,state,lastUsedAt
 ```
 
-表示名がこの作業のブランチ名のものが、この作業の Codespace。shu のタスクがあれば、ログに残した Codespace 名でも探す。
+表示名がこの作業のブランチ名のものが、この作業の Codespace。
 
 - 見つかった: 手順5へ。`Shutdown` なら `ssh` でつなぐと起動する（未確認。起動にかかった時間を測り、ここに書き足す）
 - 見つからない: 手順3へ
@@ -46,7 +46,7 @@ gh codespace create -R <owner>/<repo> -b <base-branch> -m <machine> \
 gh codespace view -c <name> --json state,billableOwner
 ```
 
-`-d` は48文字まで。作成直後に `billableOwner` をユーザーに伝え、shu のタスクがあれば Codespace 名をログに残す。
+`-d` は48文字まで。作成直後に `billableOwner` をユーザーに伝える。
 
 リポジトリに `.devcontainer/` があると、`Available` になった後も `postCreateCommand`（依存のインストール等）が裏で走っている。`/workspaces/.codespaces/.persistedshare/creation.log` に `Finished configuring codespace.` が出るまで待ち、その手前の行で失敗していないかを見る。
 
@@ -119,7 +119,7 @@ gh codespace list
 - `mcr.microsoft.com/devcontainers/base` などのイメージには SSH サーバーが無く、`gh codespace ssh` が `failed to start SSH server` で失敗する。`.devcontainer/` に `ghcr.io/devcontainers/features/sshd` が要る
 - 手元のハーネスが `gh codespace ssh` に渡すコマンド文字列を拒むときは、実行内容をファイルに書き、`gh codespace ssh -c <name> < script.sh` で標準入力から流す。この形でも nvm の Node には PATH が通っていた。git の認証が読み込まれるかは未確認
 - 8コア/32GB でも、大きい monorepo の並列型チェックはメモリのピークが上限近くまで行った。OOM（exit 137）になったら、重いパッケージだけ単一スレッドで回すか、マシンを上げる（上げる前にもう一度確認を取る）
-- Codespace の中で `claude -p --permission-mode bypassPermissions` を流すと、手元の auto mode が止める。`--allowedTools` で読み取りの道具だけを許可する。`~/bin/cs-claude` も読み取りの道具しか許可していないので、実装そのものを Codespace で回すのには使えない（shu や Linear の MCP も向こうには無い）
+- Codespace の中で `claude -p --permission-mode bypassPermissions` を流すと、手元の auto mode が止める。`--allowedTools` で読み取りの道具だけを許可する。`~/bin/cs-claude` も読み取りの道具しか許可していないので、実装そのものを Codespace で回すのには使えない（Linear の MCP も向こうには無い）
 
 ## ほかの逃がし先
 
