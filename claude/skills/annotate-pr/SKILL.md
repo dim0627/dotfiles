@@ -25,7 +25,6 @@ PRのURLか番号。無ければ、REST の表の「今のブランチの PR を
 
 1. この会話の文脈（直前にPRを作ったセッションなら、ここが一番厚い）
 2. PR本文・コミットメッセージ・本文から参照されている issue / チケット / 前段PR
-3. タスク記録（`shu find --ref <PR URL>` 等）があれば、その経緯
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/<N> --jq '{url: .html_url, number, head_sha: .head.sha, head_ref: .head.ref, base_ref: .base.ref, title, body, author: .user.login, changed_files}'
