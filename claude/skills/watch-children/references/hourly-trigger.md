@@ -1,6 +1,6 @@
 # 1時間ごとの見回りの予定
 
-見回りのスキル（`watch-children`・`watch-review-requests`）を定期的に回すときの、予定の作り方。`<スキル名>` は呼び出し元のスキルの名前、prompt は呼び出し元の SKILL.md に書かれたもの。
+見回りのスキル（`watch-children`・`watch-review-requests`・`watch-my-prs`）を定期的に回すときの、予定の作り方。`<スキル名>` は呼び出し元のスキルの名前、prompt は呼び出し元の SKILL.md に書かれたもの。
 
 - `mcp__claude-code-remote__create_trigger` でこのセッションに向けた1時間ごとの予定を作る（`cron_expression: "0 * * * *"`、`persistent_session_id` と `create_new_session_on_fire` は渡さない）
 - 作る前に `mcp__claude-code-remote__list_triggers` を全ページ引き、このセッションの予定があれば作らない。このセッションの予定は、`persistent_session_id` が自分の id（`mcp__claude-code-remote__get_session` を引数なしで引く）で、`enabled` が true、prompt に `<スキル名>` を含むもの。二重に作ると1時間に2回見回る
