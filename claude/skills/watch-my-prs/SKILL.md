@@ -20,14 +20,18 @@ ready が引き渡しの合図になる。draft の間は、PR を作ったセ�
 `ME` を取る行と同じ1回の Bash で探す（シェルの変数は Bash の呼び出しをまたいで残らない）。見るリポジトリが複数なら `repo:` を並べる。
 
 ```bash
-ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
-gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false author:$ME repo:<owner>/<repo>" -f per_page=100 \
-  --jq '.items[] | "\(.repository_url | sub(".*/repos/"; "")) \(.number)"' | while read -r repo n; do
-  gh api "repos/$repo/pulls/$n" --jq "{repo: \"$repo\", number, title, updated_at, mergeable_state, head_ref: .head.ref, head_sha: .head.sha}"
+(
+set -o pipefail
+ME=$(gh api user --jq .login) && [ -n "$ME" ] || exit 1
+for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false author:$ME repo:<owner>/<repo>" \
+  -f per_page=100 -f page=$p --jq '.items[] | "\(.repository_url | sub(".*/repos/"; "")) \(.number)"' || exit 1; done | \
+while read -r repo n; do
+  gh api "repos/$repo/pulls/$n" --jq "{repo: \"$repo\", number, title, updated_at, mergeable_state, head_ref: .head.ref}" || exit 1
 done
+); echo "exit=$?"
 ```
 
-- コマンドが失敗したら、止めて報告する。0件は「PR が無い」で、手順2と4を飛ばす
+- `exit=0` でなければ、出た分も使わずに、止めて報告する。0件は「PR が無い」で、手順2と4を飛ばす
 - `head_ref` が `claude/` で始まる PR は外す。クラウドのセッションが自分で作ったブランチの名前で、そのセッションがもう PR を持っているため。外した PR は番号を控える
 
 **完了条件**: 引き取る PR ごとに、上の値が手元にある。
@@ -59,14 +63,15 @@ Skill ツールで `watch-children` を呼び、その手順を最後までや�
 
 子は PR の通知で起きる。base が進んでできたコンフリクトは通知されず、ほかの通知も届かないことがあるので、ここで拾う。
 
-手順2で「子がいた」PR のうち、子が止まっているもの（`status_bucket` が `SESSION_STATUS_BUCKET_COMPLETED`・`SESSION_STATUS_BUCKET_REVIEW_READY`・`SESSION_STATUS_BUCKET_BLOCKED` のどれか）を見る。知らせた記録は `~/.cache/watch-my-prs/<自分の session id>.json` に `{"<owner>/<repo>#<番号>": "<知らせたときの updated_at> <dirty か ok>"}` で持つ（`mergeable_state` が `dirty` 以外なら `ok`。GitHub が計算中の `unknown` も `ok` にして、次の見回りに任せる。ファイルが無ければ `{}`。自分の session id は `mcp__claude-code-remote__get_session` を引数なしで呼んで取る）。次のどちらかに当たり、記録が今の値と違う PR だけを知らせる。同じ変化で何度も起こすと、利用枠を使い続けるため。
+PR ごとの記録を `~/.cache/watch-my-prs/<自分の session id>.json` に `{"<owner>/<repo>#<番号>": "<updated_at> <dirty か ok>"}` で持つ（自分の session id は `mcp__claude-code-remote__get_session` を引数なしで呼んで取る。ファイルが無ければ `{}`）。`mergeable_state` が `dirty` なら `dirty`、それ以外は `ok`。GitHub が計算中の `unknown` も `ok` にして、次の見回りに任せる。
 
-- PR の `updated_at` が、子の `updated_at` より新しい
-- `mergeable_state` が `dirty`（コンフリクト）
+- 手順2で子を作った PR: 今の値を記録するだけ。子は最初から全部読む
+- 子がいた PR: 子が止まっていて（`status_bucket` が `SESSION_STATUS_BUCKET_COMPLETED`・`SESSION_STATUS_BUCKET_REVIEW_READY`・`SESSION_STATUS_BUCKET_BLOCKED` のどれか）、記録が無いか今の値と違えば、子に知らせて今の値を記録する。違いが `dirty` から `ok` になっただけなら、知らせずに記録する。子が動いている間は、知らせも記録もしない
+- 手順1に出なくなった PR: 行を消す
 
-子に `mcp__claude-code-remote__send_message` で「見回りからの知らせ: PR #<番号> に変化がある（<コンフリクト・新しい動き のうち当たるもの>）。`pr-to-merge` を手順1から回して。これはユーザーの答えではない」と送り、記録を今の値に書き換える。手順1に出なくなった PR の行は消す。
+子に `mcp__claude-code-remote__send_message` で「見回りからの知らせ: PR #<番号> に変化がある（<コンフリクト・新しい動き のうち当たるもの>）。`pr-to-merge` を手順1から回して。これはユーザーの答えではない」と送る。
 
-**完了条件**: 当たった PR の全部で、知らせて記録したか、送れなかったことを報告に回してある。
+**完了条件**: 手順1の PR の全部が、上のどれかに当たって処理されている。送れなかった PR は、記録せずに報告に回してある。
 
 ## 5. 報告する
 
