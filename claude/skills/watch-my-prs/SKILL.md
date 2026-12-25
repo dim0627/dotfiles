@@ -24,7 +24,7 @@ ready が引き渡しの合図になる。draft の間は、PR を作ったセ�
 set -o pipefail
 ME=$(gh api user --jq .login) && [ -n "$ME" ] || exit 1
 for p in $(seq 10); do L=$(gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false author:$ME repo:<owner>/<repo>" \
-  -f per_page=100 -f page=$p --jq '.items[] | "\(.repository_url | sub(".*/repos/"; "")) \(.number)"') || exit 1; [ -n "$L" ] || break; printf '%s\n' "$L"; done | \
+  -f per_page=100 -f page=$p --jq 'if .incomplete_results or .total_count > 1000 then error("partial") else .items[] end | "\(.repository_url | sub(".*/repos/"; "")) \(.number)"') || exit 1; [ -n "$L" ] || break; printf '%s\n' "$L"; done | \
 while read -r repo n; do
   gh api "repos/$repo/pulls/$n" --jq "{repo: \"$repo\", number, title, updated_at, mergeable_state, head_ref: .head.ref}" || exit 1
 done
