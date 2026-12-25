@@ -1,6 +1,6 @@
 ---
 name: watch-my-prs
-description: クラウドの親のセッションで、手元で作った自分の ready の PR を見回り、PR ごとに pr-to-merge を回す子のセッションを作り、終わった子を watch-children で片づける。「自分の PR を見回って」で起動。
+description: クラウドの親のセッションで、自分の ready の PR を見回り、PR ごとに pr-to-merge を回す子のセッションを作り、終わった子を watch-children で片づける。「自分の PR を見回って」で起動。
 user-invocable: true
 ---
 
@@ -8,7 +8,7 @@ user-invocable: true
 
 クラウドのセッションで使う。1回呼ぶと1回だけ見回って、報告して止まる。手元の CLI で PR を見張るのは `watch-prs`。
 
-ready が引き渡しの合図になる。draft の間は、PR を作ったセッションが持つ。ready の後は、このスキルが作った子が持つ。
+ready が引き渡しの合図になる。draft の間は、PR を作ったセッションが持つ。ready の後は、手元で作った PR もクラウドのセッションが作った PR も、このスキルが作った子が持つ。
 
 - 引数: 見るリポジトリ（`<owner>/<repo>`）。複数ならスペースで区切る。無ければ、そう報告して止まる。全部のリポジトリから探すと、最初から ready で開くリポジトリの PR を、作ったセッションが対応している途中で引き取ってしまうため
 - 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で1時間ごとの予定を作る。prompt は「`watch-my-prs` スキルで1回見回って。リポジトリは `<owner>/<repo>`。PR の決まり: <決まり>」
@@ -27,13 +27,12 @@ ME=$(gh api user --jq .login) && [ -n "$ME" ] || exit 1
 for p in $(seq 10); do L=$(gh api -X GET search/issues -f q="is:pr is:open draft:false archived:false author:$ME repo:<owner>/<repo>" \
   -f per_page=100 -f page=$p --jq 'if .incomplete_results or .total_count > 1000 then error("partial") else .items[] end | "\(.repository_url | sub(".*/repos/"; "")) \(.number)"') || exit 1; [ -n "$L" ] || break; printf '%s\n' "$L"; done | \
 while read -r repo n; do
-  gh api "repos/$repo/pulls/$n" --jq "{repo: \"$repo\", number, title, updated_at, mergeable_state, head_ref: .head.ref}" || exit 1
+  gh api "repos/$repo/pulls/$n" --jq "{repo: \"$repo\", number, title, updated_at, mergeable_state}" || exit 1
 done
 ); echo "exit=$?"
 ```
 
 - `exit=0` でなければ、出た分も使わずに、止めて報告する。0件は「PR が無い」で、手順2と4を飛ばす
-- `head_ref` が `claude/` で始まる PR は外す。クラウドのセッションが自分で作ったブランチの名前で、そのセッションがもう PR を持っているため。外した PR は番号を控える
 
 **完了条件**: 引き取る PR ごとに、上の値が手元にある。
 
@@ -80,6 +79,5 @@ PR ごとの記録を `~/.cache/watch-my-prs/<自分の session id>.json` に `{
 
 - 作った子・知らせた子: 1件1行で、title と、知らせた理由
 - 作れなかった PR・知らせを送れなかった子: 1件1行で、番号と理由
-- 外した PR: 番号だけを1行にまとめる。持っているセッションがもう無いと、誰も見ていない PR になるため
 - `watch-children` の報告
 - どれも無ければ「変わりなし」の1行
