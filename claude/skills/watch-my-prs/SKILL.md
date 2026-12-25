@@ -63,7 +63,7 @@ Skill ツールで `watch-children` を呼び、その手順を最後までや�
 
 子は PR の通知で起きる。base が進んでできたコンフリクトは通知されず、ほかの通知も届かないことがあるので、ここで拾う。
 
-PR ごとの記録を `~/.cache/watch-my-prs/<自分の session id>.json` に `{"<owner>/<repo>#<番号>": "<updated_at> <dirty か ok>"}` で持つ（自分の session id は `mcp__claude-code-remote__get_session` を引数なしで呼んで取る。ファイルが無ければ `{}`）。`mergeable_state` が `dirty` なら `dirty`、それ以外は `ok`。GitHub が計算中の `unknown` も `ok` にして、次の見回りに任せる。
+PR ごとの記録を `~/.cache/watch-my-prs/<自分の session id>.json` に `{"<owner>/<repo>#<番号>": "<updated_at> <dirty か ok>"}` で持つ（自分の session id は `mcp__claude-code-remote__get_session` を引数なしで呼んで取る。ファイルが無ければ `{}`）。`mergeable_state` が `dirty` なら `dirty`、それ以外は `ok`。GitHub が計算中の `unknown` は、前の記録の値のまま（無ければ `ok`）にして、次の見回りに任せる。
 
 - 手順2で子を作った PR: 今の値を記録するだけ。子は最初から全部読む
 - 子がいた PR: 子が止まっていて（`status_bucket` が `SESSION_STATUS_BUCKET_COMPLETED`・`SESSION_STATUS_BUCKET_REVIEW_READY`・`SESSION_STATUS_BUCKET_BLOCKED` のどれか）、記録が無いか今の値と違えば、子に知らせて今の値を記録する。違いが `dirty` から `ok` になっただけなら、知らせずに記録する。子が動いている間は、知らせも記録もしない
