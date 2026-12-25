@@ -11,7 +11,8 @@ user-invocable: true
 ready が引き渡しの合図になる。draft の間は、PR を作ったセッションが持つ。ready の後は、このスキルが作った子が持つ。
 
 - 引数: 見るリポジトリ（`<owner>/<repo>`）。複数ならスペースで区切る。無ければ、そう報告して止まる。全部のリポジトリから探すと、最初から ready で開くリポジトリの PR を、作ったセッションが対応している途中で引き取ってしまうため
-- 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で1時間ごとの予定を作る。prompt は「`watch-my-prs` スキルで1回見回って。リポジトリは `<owner>/<repo>`」
+- 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で1時間ごとの予定を作る。prompt は「`watch-my-prs` スキルで1回見回って。リポジトリは `<owner>/<repo>`。PR の決まり: <決まり>」
+- PR の決まり: 引き取った PR への返信・push・マージなどについて、子に守らせる決まり。会社のリポジトリの決まりは Public の dotfiles に書けないので、呼び出しの文面で受け取り、予定の prompt に全文を書く。置き場は予定の prompt だけにする。決まりを変えるよう頼まれたら、`mcp__claude-code-remote__update_trigger` で prompt を書き換え、開いている子にも `mcp__claude-code-remote__send_message` で新しい決まりを送る
 - このセッションは子を作り、知らせ、片づけるだけ。PR の差分とコメントは子が読む。ユーザーの GO や返信の下書きへの答えも、子が受ける
 - クラウドのセッションでない（`mcp__claude-code-remote__create_session` が無い）なら、そう返して止まる
 
@@ -47,7 +48,7 @@ done
 - `tags`: `["pr:<owner>/<repo>#<番号>"]`
 - `prompt`: `references/child-prompt.md` の `<…>` を埋めたもの
     - dotfiles の clone 元: `git -C "$(readlink -f ~/.claude/skills/watch-my-prs)" remote get-url origin`。`https://github.com/<owner>/<repo>` の形に直して埋める（SSH の URL は子から clone できない）。空なら子を作らずに止めて報告する
-    - PR の決まり: このセッションに付いたリポジトリの `CLAUDE.md`・`AGENTS.md` から、手順1の PR のリポジトリに効くもののうち、自分の PR への返信・push・レビューの依頼・マージ・チケットへの書き戻しについての箇条を、子の箇条も含めて全文で貼る。そのリポジトリ自身だけに効く決まり（dotfiles の PR のマージなど）は貼らない。PR のリポジトリの中の決まりは、子が自分で読むので貼らない。何も無ければ「なし」
+    - PR の決まり: 呼び出しの文面にある決まりを、言い換えずに全文で貼る。無ければ「なし」
 
 作るのに失敗した PR は、理由と一緒に控える。次の見回りでもう一度作られる。
 
