@@ -8,7 +8,7 @@ user-invocable: true
 
 Open の自分の PR 1本を、マージまで進める。1回の起動で進められるところまで進め、誰かの番（ユーザー・レビュアー・CI）になったら止まって報告する。
 
-- 入力: PR の番号か URL。作者（`user.login`）が `gh api user --jq .login` と違えば止めて、人の PR は `review-pr` で扱うと報告する。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
+- 入力: PR の番号か URL。作者（`user.login`）が `gh api user --jq .login` と違えば止めて、人の PR は扱わないと報告する。draft なら止めて、`implement-to-pr` の関門2を先に通すよう報告する
 - 出口: PR がマージされた状態。または、誰かの番で止まって報告した状態
 - 起動するたびに、PR の状態を最初から読み直す。前の起動で覚えたことには頼らない（通知を受けたときに、自分の書き込みの id を照らす判定だけは例外）。同じ PR で何回起動しても、そのときの状態から続きをやるだけにする
 - `gh` は `gh api` の REST で打つ。クラウドのセッションは `gh pr`・`gh run`・GraphQL を断る。下のコマンドの REST の形は `~/.claude/skills/create-pr/references/cloud-rest.md`（以下「REST の表」）
