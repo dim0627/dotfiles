@@ -82,7 +82,7 @@ const subHtml = (sub) => {
     .join("");
 };
 
-// ロゴ: { pre, accent, post } を pre + <accent色>accent</> + post で組む（例: taberu . pro）
+// ロゴ: { pre, accent, post } を pre + <accent色>accent</> + post で組む（例: example . com）
 const logoHtml = (logo) => {
   if (!logo) return "";
   const { pre = "", accent = "", post = "" } = logo;
