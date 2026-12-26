@@ -103,7 +103,7 @@ agent-browser close
 }
 ```
 
-ブランド色は `docs/product.md` の役割（地色/文字/アクセント）に対応する値をそのまま渡す。色は任意の CSS color を受けるので、Tailwind v4 の oklch トークン（例 `oklch(98.8% 0.003 106.5)`）でも hex でも rgb でもよい（内部で `color-mix` によりベール/影のアルファ合成に使う）。他プロダクト（例: example.net）で使うときは、その `docs/product.md` のブランドで `brand` を差し替えるだけ。
+ブランド色は `docs/product.md` の役割（地色/文字/アクセント）に対応する値をそのまま渡す。色は任意の CSS color を受けるので、Tailwind v4 の oklch トークン（例 `oklch(98.8% 0.003 106.5)`）でも hex でも rgb でもよい（内部で `color-mix` によりベール/影のアルファ合成に使う）。他プロダクトで使うときは、その `docs/product.md` のブランドで `brand` を差し替えるだけ。
 
 ## 罠リスト（実証済み）
 

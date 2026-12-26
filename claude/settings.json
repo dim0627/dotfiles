@@ -109,12 +109,7 @@
       "mcp__claude_ai_Notion__notion-query-*",
       "mcp__claude_ai_Notion__notion-list-*",
       "mcp__claude_ai_Notion__notion-view-version",
-      "mcp__claude_ai_Notion__notion-memory-search",
-      "Bash(gh workflow run deploy-a.yml --ref * -f environment=dev)",
-      "Bash(gh workflow run deploy-web-b.yml --ref * -f environment=dev)",
-      "Bash(gh workflow run deploy-web-c.yml --ref * -f environment=dev)",
-      "Bash(gh workflow run deploy-web-d.yml --ref * -f environment=dev)",
-      "Bash(gh workflow run deploy-e.yml --ref * -f environment=dev)"
+      "mcp__claude_ai_Notion__notion-memory-search"
     ],
     "deny": [],
     "defaultMode": "auto"
