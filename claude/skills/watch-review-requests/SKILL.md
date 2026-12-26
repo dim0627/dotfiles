@@ -55,7 +55,7 @@ for p in 1 2 3; do gh api -X GET search/issues -f q="is:pr is:open draft:false a
 - `source_url`: `https://github.com/<owner>/<repo>`
 - `title`: `PR #<番号> のレビュー: <日本語の一言>`。一言は PR のタイトルから作る。`watch-children` はこの形の title でレビューの子を見分ける
 - `tags`: `["review:<owner>/<repo>#<番号>"]`
-- `prompt`: `references/child-prompt.md` の `<…>` を埋めたもの
+- `prompt`: `references/child-prompt.md` の `<owner>`・`<repo>`・`<番号>` を埋めたもの。ほかの `<…>` は子が動くときに埋めるので、そのまま渡す
 
 作るのに失敗した PR は、作り直さずに理由と一緒に控える。次の見回りでもう一度作られる。
 
