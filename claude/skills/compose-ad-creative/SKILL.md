@@ -81,7 +81,7 @@ agent-browser close
     "paper": "#f2f2ee",       // ベール/紙の地色（必須）。同上。Tailwind v4 の oklch トークンをそのまま渡してよい
     "fontFamily": "<product のフォント名>",  // 必須。例: "Zen Maru Gothic"（ダミー。product.md で置換）
     "fontCssUrl": "https://fonts.googleapis.com/css2?family=...&display=swap", // 必須
-    "logo": { "pre": "taberu", "accent": ".", "post": "pro" },  // accent部のみアクセント色（ダミー）
+    "logo": { "pre": "example", "accent": ".", "post": "com" },  // accent部のみアクセント色（ダミー）
     "cta": "無料・登録なしではじめる"   // 省略可。あれば sub 直下にボタン化（ダミー）
   },
   "viewport": { "width": 1200, "height": 1200 },  // 1:1 推奨。配置数値は 1200 基準に最適化
@@ -103,7 +103,7 @@ agent-browser close
 }
 ```
 
-ブランド色は `docs/product.md` の役割（地色/文字/アクセント）に対応する値をそのまま渡す。色は任意の CSS color を受けるので、Tailwind v4 の oklch トークン（例 `oklch(98.8% 0.003 106.5)`）でも hex でも rgb でもよい（内部で `color-mix` によりベール/影のアルファ合成に使う）。他プロダクト（例: honn.me）で使うときは、その `docs/product.md` のブランドで `brand` を差し替えるだけ。
+ブランド色は `docs/product.md` の役割（地色/文字/アクセント）に対応する値をそのまま渡す。色は任意の CSS color を受けるので、Tailwind v4 の oklch トークン（例 `oklch(98.8% 0.003 106.5)`）でも hex でも rgb でもよい（内部で `color-mix` によりベール/影のアルファ合成に使う）。他プロダクトで使うときは、その `docs/product.md` のブランドで `brand` を差し替えるだけ。
 
 ## 罠リスト（実証済み）
 

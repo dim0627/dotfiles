@@ -50,7 +50,7 @@ plan には、技術設計に加えて **PR の分け方** を置く。PR ごと
   - この節の答えは、`review-design` が通過の記録を書く前に plan に入れる。記録の後に plan を書き換えると、記録と合わなくなる
   - plan は最初の PR に commit する。main から切ったブランチや別の worktree には plan が無いので、実装役には plan のパスではなく本文を渡す
 - 積むかどうか（PR の分け方と順番は `review-design` で決まる。`review-design` が無ければここで聞く）
-- タスク名: PR タイトルのプレフィックスとスタック図の見出しに使う。プレフィックスにはマージ順も入れる（`[Global-Stream 2/4] ...` は全4本の2番目）。PR 一覧や通知では、同じタスクの PR だと分かるのも、どれから読めばいいか分かるのもタイトルだけなので、既定では付ける。リポジトリに PR タイトルの規約（Conventional Commits など）があれば、プレフィックスは付けず、タスク名は図の見出しに、マージ順は図の各行に置く
+- タスク名: PR タイトルのプレフィックスとスタック図の見出しに使う。プレフィックスにはマージ順も入れる（`[User-Language 2/4] ...` は全4本の2番目）。PR 一覧や通知では、同じタスクの PR だと分かるのも、どれから読めばいいか分かるのもタイトルだけなので、既定では付ける。リポジトリに PR タイトルの規約（Conventional Commits など）があれば、プレフィックスは付けず、タスク名は図の見出しに、マージ順は図の各行に置く
 - 走らせ方の範囲: push してよいか、PR は draft で作るか、どこまで進めたら止めるか（全部の PR か、最初の N 本か）
 - 仮決めで進めずに止まってほしい領域があるか。既定は無し
 
@@ -143,11 +143,11 @@ plan の順番に、PR を1本ずつ次のように回す。
 
 ```
 main
-├─ 1/5 #5764 language column on `persona.stream` (schema)
-│   └─ 3/5 #5769 store the streamer's device language
-│       └─ 4/5 #5773 open the stream home outside JP (carries #5767's commits until it merges)
-├─ 2/5 #5767 `checkUserRegion` takes `allowedRegions`   👈 this PR
-└─ 5/5 (not yet) follow and watch across the JP split
+├─ 1/5 #101 language column on `users` (schema)
+│   └─ 3/5 #103 store the user's device language
+│       └─ 4/5 #104 show the home page in the user's language (carries #102's commits until it merges)
+├─ 2/5 #102 `formatDate` takes `locale`   👈 this PR
+└─ 5/5 (not yet) send emails in the user's language
 ```
 ````
 
