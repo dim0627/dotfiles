@@ -26,7 +26,6 @@ link-claude:
 	ln -sf $(SCRIPT_DIR)claude/settings.json $(HOME_DIR)/.claude/settings.json
 	ln -sf $(SCRIPT_DIR)claude/statusline-command.sh $(HOME_DIR)/.claude/statusline-command.sh
 	ln -sf $(SCRIPT_DIR)claude/gcloud-auth-check.sh $(HOME_DIR)/.claude/gcloud-auth-check.sh
-	ln -sf $(SCRIPT_DIR)claude/cs-offload-hook.sh $(HOME_DIR)/.claude/cs-offload-hook.sh
 	ln -sf $(SCRIPT_DIR)claude/pr-ready-review-hook.py $(HOME_DIR)/.claude/pr-ready-review-hook.py
 	ln -sf $(SCRIPT_DIR)claude/rex-ask-mark.py $(HOME_DIR)/.claude/rex-ask-mark.py
 	@for skill_dir in $(SCRIPT_DIR)claude/skills/*/; do \

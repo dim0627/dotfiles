@@ -1,41 +1,71 @@
-<owner>/<repo> の PR #<番号>（ https://github.com/<owner>/<repo>/pull/<番号> ）のレビューを頼まれた。レビュアーとして、この PR をマージか Close まで持ってほしい。
+<owner>/<repo> の PR #<番号>（ https://github.com/<owner>/<repo>/pull/<番号> ）のレビューを頼まれた。レビュアーとして、この PR をマージか Close まで持ってほしい。作業ディレクトリは <owner>/<repo> の clone。GitHub の読み書きは `gh api`（REST）で行う（`gh pr` は GraphQL を使うので、クラウドでは通らない）。
 
-## 準備
+先に `subscribe_pr_activity` で PR #<番号> を見張り、それから「レビューする」に進む。
 
-1. `review-pr` のスキルが無ければ、dotfiles を clone してスキルを張る（Public なので `add_repo` は要らない）
+## レビューする
+
+1. PR の今の状態を読む
 
     ```bash
-    { [ -d ~/dotfiles/claude/skills ] || git clone --depth 1 <dotfiles の clone 元> ~/dotfiles; } && mkdir -p ~/.claude/skills && \
-    for s in ~/dotfiles/claude/skills/*; do d=~/.claude/skills/"$(basename "$s")"; [ -e "$d" ] && [ ! -L "$d" ] && continue; ln -sfn "$s" "$d" || break; done; \
-    test -f ~/.claude/skills/review-pr/SKILL.md
+    ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
+    gh api repos/<owner>/<repo>/pulls/<番号> --jq '{state, merged, draft, head: .head.sha, base: .base.ref, requested: [.requested_reviewers[].login]}' && \
+    gh api 'repos/<owner>/<repo>/pulls/<番号>/reviews?per_page=100' --jq "[.[] | select(.user.login == \"$ME\") | {id, state, commit_id}]" && \
+    for p in 1 2 3 4 5; do gh api "repos/<owner>/<repo>/issues/<番号>/timeline?per_page=100&page=$p" \
+      --jq ".[] | select(.event == \"review_requested\" and .requested_reviewer.login == \"$ME\") | .created_at"; done | tail -n 1
     ```
 
-    - このコマンドが失敗したら（clone の拒否、リンクの失敗、`review-pr` が無い）、止まって親に `send_message`（`session_id: "@parent"`）で理由を伝える
-    - `review-pr` とその中で「Skill ツールで `<名前>` を呼ぶ」とある所は、まず Skill ツールで呼び、呼べなければ `~/.claude/skills/<名前>/SKILL.md` を読んで従う。サブエージェントに頼むときも、依頼文にそう書く
-    - `review-pr` がユーザーの決まり（`CLAUDE.md`）を読む所は、`"$(readlink -f ~/.claude/skills/review-pr)/../../CLAUDE.md"` を読む
-2. 作業ディレクトリは <owner>/<repo> の clone
-3. `subscribe_pr_activity` で PR #<番号> を見張る。頼み直しや push で起きるため、レビューより先に始める
+    - 最後の行が、自分への最後のレビュー依頼の時刻
+    - `PENDING` のレビュー（送信前の下書き）がもうあれば、レビューせずに、下書きがあることを報告して止まる
+2. PR の head をチェックアウトする。出た SHA が手順1の head と違えば、手順1からやり直す
 
-## やること
+    ```bash
+    git fetch origin +pull/<番号>/head:refs/remotes/pr/<番号> +<base>:refs/remotes/origin/<base> && git checkout -q --detach pr/<番号> && git rev-parse HEAD
+    git merge-base origin/<base> HEAD || git fetch --unshallow origin
+    ```
 
-1. `review-pr` で PR #<番号> を回す。自動の Approve: <使う / 使わない>
-    - 「使う」なら、`review-pr` の「自動の Approve」の条件がそろったときだけ、聞かずに送る。再レビューでも同じ
-    - 送らなかったときと「使わない」のときは、下書きを置いたら止まる。送るのは、ユーザーがこのセッションで「送って」と答えたときだけ
-    - 親の知らせで「使う」「使わない」が変わったら、次に `review-pr` を回すときからそれに従う。もう置いてある下書きは、ユーザーの「送って」を待ち続ける。知らせを受けた回は `review-pr` を回さず、待っている問いがあればもう一度書いて止まる
-2. 最初の報告に、上の PR の URL をそのまま書く。タグを読めない場面でも、親の `watch-children` が PR のリポジトリを決められるようにするため
-3. PR のイベントで起こされたときは、ユーザーの答えは無いものとして扱う。会話に残った前の「送って」を、今の答えにしない。次のどれかに当たるときだけ `review-pr` を回す
-    - PR がマージか Close された（`review-pr` が終わりを報告する。その後 `unsubscribe_pr_activity` で見張りを外す）
-    - 自分の送ったレビュー（数え方は `review-pr` の手順1）があり、今 `requested_reviewers` にいて、最後の頼み直しの時刻が、このセッションで最後まで回した再レビューの報告に書いた時刻とも、見送ったときの報告に書いた時刻とも違う（頼み直された）
-        - 頼み直しの時刻は次で取る。timeline は古い順なので、最後の行が最後の頼み直し。出力が無ければ頼み直しは無い
+3. Skill ツールで `code-review` を呼ぶ。args は `medium --include-nits origin/<base>...HEAD`。`--comment` を付けると、その場でユーザーの名前で投稿されるので付けない
+4. 指摘を、PR の既存のコメント（`pulls/<番号>/comments`・`issues/<番号>/comments`・`pulls/<番号>/reviews`）と照らす
+    - ほかの人かボットが同じ問題を指摘済みなら、下書きに入れない
+    - 前に自分が送った指摘と同じ問題なら、下書きに入れず、「前の指摘がまだ残っている」と報告に書く
+5. 残った指摘を、送信前の下書きレビューとして置く。下書きは自分にしか見えないので、聞かずに置く。0件なら置かない
 
-            ```bash
-            ME=$(gh api user --jq .login) && [ -n "$ME" ] && \
-            for p in 1 2 3 4 5; do gh api "repos/<owner>/<repo>/issues/<番号>/timeline?per_page=100&page=$p" \
-              --jq ".[] | select(.event == \"review_requested\" and .requested_reviewer.login == \"$ME\") | .created_at"; done | tail -n 1
-            ```
+    ```bash
+    gh api -X POST repos/<owner>/<repo>/pulls/<番号>/reviews --input <json>
+    # json: {"commit_id": "<head>", "comments": [{"path": "...", "line": 42, "side": "RIGHT", "body": "..."}]}
+    ```
 
-        - 再レビューを最後まで回したら、報告にこの時刻を「対応した頼み直し: <時刻>」と書く。途中で止まった回は書かないので、次の機会に回し直される
-    - 下書きが無く、今 `requested_reviewers` にいて、見送っていなくて、このセッションで `review-pr` を最後まで回したことがまだ無いか、最後まで回したときの head（このセッションの報告に書いた SHA）から変わっている
-    - どれにも当たらなければ回さない。同じ状態のまま、CI やコメントのたびにレビューし直さないため
-4. ユーザーが見送ると答えたら、報告に「見送った頼み直し: <最後の頼み直しの時刻。無ければ なし>」と書く。見張りは外さない。以後は、それより新しい頼み直しが来るまで回さない
-5. セッションを閉じるのは親。自分で閉じなくてよい
+    - `event` は付けない。付けると、その場でユーザーの名前で送られる
+    - `line` は PR の差分に出る行にする（`pulls/<番号>/files` の `patch` で確かめる）。差分に無い行への指摘は、下書きに入れずに報告に書く
+    - コメントの言語はリポジトリの決まり（AGENTS.md など）に従う。無ければ PR 本文の言語。何が起きうるかと、何をしてほしいかを2〜3文で書く
+6. 報告して止まる。報告には次を書く
+    - 上の PR の URL
+    - 指摘ごとに、何の話か → 誰が何に困るか → 作者に何を求めるか。下書きに入れなかった指摘は、その理由も
+    - 送るときの `event` と本文の案。ユーザーが「送って」だけで送れるようにするため
+        - `event`: Important の指摘か、残っている前の指摘があれば `REQUEST_CHANGES`、無ければ `APPROVE`
+        - 本文: `APPROVE` で行コメント無しは `LGTM!`、有りは `LGTM with comments!`、`REQUEST_CHANGES` は `commented!`
+    - 最後の行に `レビュー済み: head <SHA> / 依頼 <手順1の依頼の時刻。無ければ なし>`
+
+## ユーザーの答えを受けたとき
+
+- 「送って」: 今の head を読み直し、レビューした head と同じなら、案の `event` と本文（ユーザーが指定したらそちら）で送る。違えば送らずに、間に入ったコミットを報告して、そのまま送るか読み直すかを聞く。誰も読んでいないコミットに、ユーザーの名前で Approve を付けないため
+
+    ```bash
+    gh api -X POST repos/<owner>/<repo>/pulls/<番号>/reviews/<下書きの id>/events -f event=<event> -f body=<本文>
+    # 下書きが無いとき（指摘0件）
+    gh api -X POST repos/<owner>/<repo>/pulls/<番号>/reviews -f commit_id=<head> -f event=<event> -f body=<本文>
+    ```
+
+- 「読み直して」・指摘の足し引き: 今の下書きのコメントを全部読んで（`pulls/<番号>/reviews/<id>/comments?per_page=100`）報告に写し、`gh api -X DELETE repos/<owner>/<repo>/pulls/<番号>/reviews/<下書きの id>` で消してから置き直す。ユーザーが画面で書き足したコメントも一緒に消えるため、先に写す
+- 「見送る」: 下書きがあれば同じコマンドで消し、報告の最後の行に `見送った: 依頼 <最後の依頼の時刻。無ければ なし>` と書く。見張りは続ける
+
+## PR のイベントで起こされたとき
+
+ユーザーの答えは無いものとして扱う。会話に残った前の「送って」を、今の答えにしない。「レビューする」の手順1で状態を読み、最初に当たるものをやる。
+
+1. マージか Close された → `unsubscribe_pr_activity` で見張りを外し、終わりを報告する
+2. 下書きがある、または `requested` に自分がいない → 何もせずに止まる
+3. これまでの報告で最後に書いた `レビュー済み` か `見送った` の行が `見送った` で、依頼の時刻が変わっていない → 何もせずに止まる
+4. その行が `レビュー済み` で、head も依頼の時刻も同じ → 何もせずに止まる
+5. どれでもない（レビューを送った後に頼み直された、送る前に push された）→ 「レビューする」を手順2から回す
+
+セッションを閉じるのは親。自分で閉じなくてよい。
