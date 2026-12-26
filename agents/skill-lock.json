@@ -48,17 +48,6 @@
       "sourceUrl": "https://github.com/yusukebe/ax.git",
       "updatedAt": "2026-08-09T03:25:24.658Z"
     },
-    "diagnosing-bugs": {
-      "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
-      "installedAt": "2026-07-30T02:39:15.550Z",
-      "pluginName": "mattpocock-skills",
-      "skillFolderHash": "5fdd6cc53385395441910b026c72d71768e993d4",
-      "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "updatedAt": "2026-12-10T07:34:31.007Z"
-    },
     "difit": {
       "installedAt": "2026-04-28T10:02:53.558Z",
       "skillFolderHash": "47e1e0b8e8bbdcd5492d10bf493f950cb720b604",
@@ -67,66 +56,6 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/yoshiko-pg/difit.git",
       "updatedAt": "2026-10-02T01:19:09.914Z"
-    },
-    "google-cloud-waf-cost-optimization": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "d7793e6020afce1a92e82bfbe0ef82e940ec2a26",
-      "skillPath": "skills/cloud/google-cloud-waf-cost-optimization/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
-    },
-    "google-cloud-waf-operational-excellence": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "eb3d31497d81d0fd6bba4ded8db06866bf9c3995",
-      "skillPath": "skills/cloud/google-cloud-waf-operational-excellence/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
-    },
-    "google-cloud-waf-performance-optimization": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "4288ccedb2dbb7abbf13dd1d57bbe0b3717d8f25",
-      "skillPath": "skills/cloud/google-cloud-waf-performance-optimization/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
-    },
-    "google-cloud-waf-reliability": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "fb51fb1a7f241462e833f6b18cc3d66bc32fb45e",
-      "skillPath": "skills/cloud/google-cloud-waf-reliability/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
-    },
-    "google-cloud-waf-security": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "b43f1e38606569b3c46a9865d90ca59ce0985f55",
-      "skillPath": "skills/cloud/google-cloud-waf-security/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
-    },
-    "google-cloud-waf-sustainability": {
-      "commit": "2a7e990315e95c9d68ea0898e268faeefa08713f",
-      "installedAt": "2026-12-15T00:26:41.334Z",
-      "skillFolderHash": "8377a62a1a2d936dc8e9c5c4ebea5602cb8177b1",
-      "skillPath": "skills/cloud/google-cloud-waf-sustainability/SKILL.md",
-      "source": "google/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/google/skills.git",
-      "updatedAt": "2026-12-15T00:26:41.334Z"
     },
     "handoff": {
       "commit": "1fffdf0c54d934d4cde43044cdf7477ec5284dfd",
