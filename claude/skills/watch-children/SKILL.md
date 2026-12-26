@@ -8,7 +8,7 @@ user-invocable: true
 
 親のセッション（ユーザーと会話して、作業ごとに子のセッションを作るセッション）で使う。1回呼ぶと1回だけ見回って、報告して止まる。
 
-- 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で1時間ごとの予定を作る。prompt は「`watch-children` スキルで1回見回って」
+- 定期的に回すなら、`~/.claude/skills/watch-children/references/hourly-trigger.md` の形で予定（平日の日中に1時間ごと）を作る。prompt は「`watch-children` スキルで1回見回って」
 
 - 見るのは、このセッションが `create_session` で作った子だけ。セッションがアーカイブできるのは自分が作った子だけで、ユーザーがアプリから作ったセッションは子にならないため
 - 子の中身（差分・スレッド）は読まない。読むのは子の一覧、PR のリポジトリを探すための子の発言（子ごとに1回だけ）、子が終わったかを決める GitHub の状態だけ。親が長く生きても文脈が膨らまないようにするため
