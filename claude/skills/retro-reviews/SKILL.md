@@ -22,11 +22,12 @@ set -o pipefail
 R=<owner>/<repo>; DAYS=7; OUT=$(mktemp -d); echo "$OUT"
 ME=$(gh api user --jq .login) && [ -n "$ME" ] || exit 1
 SINCE=$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-"${DAYS}"d +%Y-%m-%dT%H:%M:%SZ)
-pages() { local p=1 j; while j=$(gh api "$1?per_page=100&page=$p") || return 1; do
+# 関数の引数は波括弧つきで書く。外すと、スキルの引数に置き換わる
+pages() { local p=1 j; while j=$(gh api "${1}?per_page=100&page=$p") || return 1; do
   printf '%s\n' "$j"; [ "$(printf '%s' "$j" | jq length)" -lt 100 ] && break; p=$((p + 1)); done | jq -s add; }
 gh api -X GET search/issues -f q="is:pr is:closed repo:$R reviewed-by:$ME -author:$ME closed:>=$SINCE" -f per_page=100 > "$OUT/prs.json" || exit 1
 jq '{total_count, incomplete_results}' "$OUT/prs.json"
-one() { local n=$1
+one() { local n=${1}
   pages "repos/$R/pulls/$n/reviews" > "$OUT/r$n.json" && pages "repos/$R/pulls/$n/comments" > "$OUT/c$n.json" && pages "repos/$R/issues/$n/comments" > "$OUT/i$n.json" || { echo "読めない: $n"; return; }
   jq -r --arg me "$ME" --arg n "$n" --slurpfile r "$OUT/r$n.json" '
     . as $c | [.[] | select(.user.login == $me and .in_reply_to_id == null)] as $f
